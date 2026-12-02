@@ -54,7 +54,7 @@ check-%: # validate the cross-built prebuilt OCCT runs on the host (extract -> r
 		timeout 300 cargo run --example 01_primitives; \
 	fi
 # The throwaway cdylib `sample-wasm` writes out. cadrum needs no wasm-bindgen: its WASI stubs live
-# in the rlib (src/wasi_stub.rs), so with __anchor_wasi_stub() pulling them in, the module has zero
+# in the rlib (src/wasi_stub.rs), so with wasi_stub_anchor() pulling them in, the module has zero
 # imports and node can instantiate it raw. Comments inside a `define` are kept verbatim, and the
 # body reaches the recipe as an exported environment variable, so make never re-expands the
 # `#[...]` attributes.
@@ -88,7 +88,7 @@ use cadrum::{DVec3, Solid};
 // A cdylib links with --no-entry, so OCCT's C++ global constructors never run on their own.
 #[unsafe(no_mangle)]
 pub extern "C" fn start() {
-	cadrum::__anchor_wasi_stub();
+	cadrum::wasi_stub_anchor();
 	unsafe extern "C" {
 		fn __wasm_call_ctors();
 	}

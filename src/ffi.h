@@ -257,7 +257,7 @@ std::unique_ptr<TopoDS_Edge> make_arc_edge(
 // `coords` is a flat array of xyz triples (length must be a multiple of 3
 // and ≥ 6). Each (x, y, z) is one interpolation target — the resulting
 // curve passes through every input point exactly. `end_kind` selects the
-// end-condition variant of `BSplineEnd`:
+// end-condition variant of `Boundary`:
 //   0 = Periodic (C² periodic; tangent args ignored)
 //   1 = NotAKnot (open, OCCT default; tangent args ignored)
 //   2 = Clamped  (open, explicit start/end tangents in (sx,sy,sz)/(ex,ey,ez))

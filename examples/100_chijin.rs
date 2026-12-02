@@ -23,7 +23,7 @@ fn chijin() -> Result<Solid, cadrum::Error> {
 	//   - Edge::polygon は最後の点 → 最初の点を自動補完して閉じる
 	//   - spine は Y 軸まわりの円。半径によらずプロファイルを Y 周りに純粋回転
 	//     させるだけなので任意の正の値で可
-	//   - ProfileOrient::Up(Y) でプロファイルの上方向を Y 固定 → 回転(revolve)と等価
+	//   - Frame::Up(Y) でプロファイルの上方向を Y 固定 → 回転(revolve)と等価
 	let cross_section = Edge::polygon(&[DVec3::new(0.0, 5.0, 0.0), DVec3::new(15.0, 5.0, 0.0), DVec3::new(17.0, 3.0, 0.0), DVec3::new(15.0, 4.0, 0.0), DVec3::new(0.0, 4.0, 0.0)])?;
 	let sheet = color_faces(Solid::revolve(&cross_section, DVec3::ZERO, DVec3::Y, std::f64::consts::PI * 2.)?, "#fff");
 	let sheets = [sheet.clone().mirror(DVec3::ZERO, DVec3::Y), sheet];

@@ -5,7 +5,7 @@
 //! - **Tilted**: three non-parallel circular sections → twisted loft
 //! - **Wing**: three NACA0012 sections lofted with `ruled=true` (straight ruled panels between sections — the sheet-metal / developable variant)
 
-use cadrum::{BSplineEnd, DVec2, DVec3, Edge, Error, Solid};
+use cadrum::{Boundary, DVec2, DVec3, Edge, Error, Solid};
 
 /// Two circles → frustum (minimal loft example).
 fn build_frustum() -> Result<Solid, Error> {
@@ -60,7 +60,7 @@ fn build_wing(scale: f64) -> Result<Solid, Error> {
 		.iter()
 		.map(|&(c, z)| {
 			let points: Vec<DVec3> = naca_points(60).into_iter().map(|p| DVec3::new(c * p.x, c * p.y, z) * scale).collect();
-			[Edge::bspline(&points, BSplineEnd::NotAKnot).expect("NACA bspline section")]
+			[Edge::bspline(&points, Boundary::NotAKnot).expect("NACA bspline section")]
 		})
 		.collect();
 	Ok(Solid::loft(&sections, true)?.color("silver"))

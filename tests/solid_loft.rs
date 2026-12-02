@@ -14,7 +14,7 @@
 //! Gauss 積分次数が頭打ちになり、この種の断面で ~13% 過小評価するため
 //! (mesh 体積・折れ線 shoelace 面積とは互いに <0.1% で一致する)。
 
-use cadrum::{BSplineEnd, Edge, Error, Solid, Tessellation};
+use cadrum::{Boundary, Edge, Error, Solid, Tessellation};
 use glam::DVec3;
 use std::f64::consts::PI;
 
@@ -133,7 +133,7 @@ fn polygon_area(pts: &[DVec3]) -> f64 {
 }
 
 fn naca_section(c: f64, z: f64, n: usize) -> Vec<Edge> {
-	vec![Edge::bspline(&naca_points(c, z, n), BSplineEnd::NotAKnot).expect("NACA bspline section")]
+	vec![Edge::bspline(&naca_points(c, z, n), Boundary::NotAKnot).expect("NACA bspline section")]
 }
 
 /// fine mesh からの発散定理体積 (モジュールコメント参照)。
@@ -227,7 +227,7 @@ fn test_loft_08_parallel_threads_agree() {
 	let run = || {
 		let sections: Vec<Vec<Edge>> = [(1.0, 0.0), (0.6, 2.0), (0.5, 4.0)].iter().map(|&(c, z)| naca_section(c, z, 40)).collect();
 		let frustum = [vec![Edge::circle(3.0, DVec3::Z).unwrap()], vec![Edge::circle(2.0, DVec3::Z).unwrap().translate(DVec3::Z * 10.0)]];
-		let ellipse = |a: f64, z: f64| vec![Edge::bspline(&(0..16).map(|i| DVec3::new(a * (PI * i as f64 / 8.0).cos(), (PI * i as f64 / 8.0).sin(), z)).collect::<Vec<_>>(), BSplineEnd::Periodic).unwrap()];
+		let ellipse = |a: f64, z: f64| vec![Edge::bspline(&(0..16).map(|i| DVec3::new(a * (PI * i as f64 / 8.0).cos(), (PI * i as f64 / 8.0).sin(), z)).collect::<Vec<_>>(), Boundary::Periodic).unwrap()];
 		let ribs = [ellipse(2.0, 0.0), ellipse(1.5, 3.0), ellipse(2.5, 6.0)];
 		[Solid::loft(&sections, false), Solid::loft(&sections, true), Solid::loft(&frustum, false), Solid::loft(&ribs, false)].map(|r| r.expect("loft").volume())
 	};

@@ -3,17 +3,18 @@ use super::face::Face;
 use super::ffi;
 use crate::common::boolean::Boolean;
 use crate::common::error::Error;
-use crate::traits::{ProfileOrient, SolidStruct, Transform};
+use crate::common::frame::Frame;
+use crate::traits::{SolidStruct, Transform};
 use glam::DVec3;
 use std::sync::OnceLock;
 
-/// Encode `ProfileOrient` into FFI arguments: (kind, ux, uy, uz, aux_spine_edges).
-fn encode_orient(orient: ProfileOrient<'_>) -> (u32, f64, f64, f64, &[Edge]) {
+/// Encode `Frame` into FFI arguments: (kind, ux, uy, uz, aux_spine_edges).
+fn encode_orient(orient: Frame<'_>) -> (u32, f64, f64, f64, &[Edge]) {
 	match orient {
-		ProfileOrient::Fixed => (0, 0.0, 0.0, 0.0, &[]),
-		ProfileOrient::Torsion => (1, 0.0, 0.0, 0.0, &[]),
-		ProfileOrient::Up(v) => (2, v.x, v.y, v.z, &[]),
-		ProfileOrient::Auxiliary(edges) => (3, 0.0, 0.0, 0.0, edges),
+		Frame::Fixed => (0, 0.0, 0.0, 0.0, &[]),
+		Frame::Torsion => (1, 0.0, 0.0, 0.0, &[]),
+		Frame::Up(v) => (2, v.x, v.y, v.z, &[]),
+		Frame::Auxiliary(edges) => (3, 0.0, 0.0, 0.0, edges),
 	}
 }
 
@@ -246,7 +247,7 @@ impl SolidStruct for Solid {
 
 	// ==================== Sweep ====================
 
-	fn sweep<'a, 'b, 'c>(profile: impl IntoIterator<Item = &'a Edge>, spine: impl IntoIterator<Item = &'b Edge>, orient: ProfileOrient<'c>) -> Result<Self, Error> {
+	fn sweep<'a, 'b, 'c>(profile: impl IntoIterator<Item = &'a Edge>, spine: impl IntoIterator<Item = &'b Edge>, orient: Frame<'c>) -> Result<Self, Error> {
 		let (profile, spine): (Vec<&Edge>, Vec<&Edge>) = (profile.into_iter().collect(), spine.into_iter().collect());
 		let (kind, ux, uy, uz, aux) = encode_orient(orient);
 		let shape = (|| {
@@ -422,7 +423,7 @@ impl SolidStruct for Solid {
 		super::io::write_brep(solids, writer)
 	}
 
-	fn mesh<'a>(solids: impl IntoIterator<Item = &'a Self>, options: crate::traits::Tessellation) -> Result<crate::common::mesh::Mesh, Error>
+	fn mesh<'a>(solids: impl IntoIterator<Item = &'a Self>, options: crate::common::mesh::Tessellation) -> Result<crate::common::mesh::Mesh, Error>
 	where
 		Self: 'a,
 	{
