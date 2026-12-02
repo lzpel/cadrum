@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 /// OCCT release used by cadrum. Update this tag when bumping OCCT versions.
 /// `release_name()` derives the GitHub Release tag, the prebuilt tarball, and the
 /// cache directory name from this.
-const OCCT_VERSION: &str = "V8_0_1";
+const OCCT_VERSION: &str = "V8_0_2";
 
 /// Build revision for prebuilt tarballs. Update this when making non-OCCT-breaking changes that require cache invalidation (e.g. patch updates, build script changes, EH encoding changes, etc).
-const BUILD_REVISION: &str = "rev4";
+const BUILD_REVISION: &str = "rev0";
 
 fn release_name() -> String {
 	let target = env::var("TARGET").unwrap();
@@ -23,6 +23,7 @@ fn release_name() -> String {
 fn main() {
 	println!("cargo:rerun-if-env-changed=OCCT_ROOT");
 	println!("cargo:rerun-if-env-changed=CADRUM_PREBUILT_URL");
+	println!("cargo:rerun-if-env-changed=CADRUM_SOURCE_URL");
 	println!("cargo:rerun-if-env-changed=CADRUM_BUNDLE_RUNTIME");
 
 	if env::var("DOCS_RS").is_ok() {
@@ -88,7 +89,7 @@ fn cargo_target_dir(target: &str) -> PathBuf {
 ///   1. Cache hit → use it
 ///   2. Cache miss + `source` → build from upstream sources
 ///   3. Cache miss otherwise → download prebuilt tarball
-fn resolve_occt(effective_root: &Path, target: &str) -> Vec<PathBuf> {
+fn resolve_occt(effective_root: &Path, target: &str) -> [PathBuf; 6] {
 	println!("cargo:rerun-if-changed={}", effective_root.display());
 
 	match find_occt_whitelist(effective_root) {
@@ -119,19 +120,31 @@ fn resolve_occt(effective_root: &Path, target: &str) -> Vec<PathBuf> {
 	}
 }
 
-fn find_occt_whitelist(occt_root: &Path) -> Option<Vec<PathBuf>> {
+fn find_occt_whitelist(occt_root: &Path) -> Option<[PathBuf; 6]> {
 	let pick = |cands: &[PathBuf]| cands.iter().find(|p| p.exists()).cloned();
+	let contains = |parents: &[PathBuf], prefx: &str| -> Option<PathBuf> { parents.iter().find_map(|parent| std::fs::read_dir(parent).ok()?.filter_map(Result::ok).find_map(|e| e.file_name().to_string_lossy().contains(prefx).then_some(e.path()))) };
 	// LICENSE_LGPL_21.txt / OCCT_LGPL_EXCEPTION.txt live at the install root on the
 	// Windows CMake layout, but under share/doc/opencascade on the Unix layout used by
 	// our Linux/wasm cross builds (OCCT CMakeLists.txt INSTALL_DIR_DOC).
-	let contains = |parents: &[PathBuf], prefx: &str| -> Option<PathBuf> { parents.iter().find_map(|parent| std::fs::read_dir(parent).ok()?.filter_map(Result::ok).find_map(|e| e.file_name().to_string_lossy().contains(prefx).then_some(e.path()))) };
 	let doc_dir = occt_root.join("share").join("doc").join("opencascade");
-	// "OCCT-" so the source dir wins over OCCT_LGPL_EXCEPTION.txt whatever order read_dir yields.
-	Some([pick(&[occt_root.join("include").join("opencascade"), occt_root.join("inc"), occt_root.join("include")])?, pick(&[occt_root.join("lib"), occt_root.join("win64").join("gcc").join("lib"), occt_root.join("win64").join("clang").join("lib"), occt_root.join("win64").join("vc14").join("lib")])?, contains(&[occt_root.to_path_buf()], "OCCT-")?, contains(&[occt_root.to_path_buf(), doc_dir.clone()], "LICENSE")?, contains(&[occt_root.to_path_buf(), doc_dir], "EXCEPTION")?].to_vec())
+	Some([
+		// 0: include dir
+		pick(&[occt_root.join("include").join("opencascade"), occt_root.join("inc"), occt_root.join("include")])?,
+		// 1: lib dir
+		pick(&[occt_root.join("lib"), occt_root.join("win64").join("gcc").join("lib"), occt_root.join("win64").join("clang").join("lib"), occt_root.join("win64").join("vc14").join("lib")])?,
+		// 2: source dir. "OCCT-" so the source dir wins over OCCT_LGPL_EXCEPTION.txt whatever order read_dir yields.
+		contains(&[occt_root.to_path_buf()], "OCCT-")?,
+		// 3: LICENSE_LGPL_21.txt
+		contains(&[occt_root.to_path_buf(), doc_dir.clone()], "LICENSE")?,
+		// 4: OCCT_LGPL_EXCEPTION.txt
+		contains(&[occt_root.to_path_buf(), doc_dir], "EXCEPTION")?,
+		// 5: release_name() marker file (used to detect cache hits)
+		pick(&[occt_root.join(release_name())])?,
+	])
 }
 
 /// OCCT toolkits to link against (OCCT 7.8+ / 8.x naming).
-const OCC_LIBS: &[&str] = &["TKernel", "TKMath", "TKBRep", "TKTopAlgo", "TKPrim", "TKBO", "TKBool", "TKShHealing", "TKMesh", "TKGeomBase", "TKGeomAlgo", "TKG3d", "TKG2d", "TKXSBase", "TKDE", "TKDECascade", "TKOffset", "TKFillet", "TKFeat", "TKDESTEP"];
+const OCC_LIBS: &[&str] = &["TKernel", "TKMath", "TKBRep", "TKTopAlgo", "TKPrim", "TKBO", "TKBool", "TKShHealing", "TKMesh", "TKGeomBase", "TKGeomAlgo", "TKG3d", "TKG2d", "TKXSBase", "TKDE", "TKOffset", "TKFillet", "TKFeat", "TKDESTEP"];
 
 /// Apply target-conditional C++ compiler flags through `apply`, which forwards each flag
 /// to the concrete builder (`cc::Build::flag` for the wrapper, `cmake::Config::cxxflag` for
@@ -201,7 +214,7 @@ fn link_occt_libraries(occt_include: &Path, occt_lib_dir: &Path) {
 /// Provide OCCT into `effective_root` by downloading the prebuilt tarball for `TARGET`.
 /// Paired with `occt_from_source` (selected by the `source` feature) in `resolve_occt`.
 #[cfg(not(feature = "source"))]
-fn occt_from_prebuilt(effective_root: &Path) -> Option<Vec<PathBuf>> {
+fn occt_from_prebuilt(effective_root: &Path) -> Option<[PathBuf; 6]> {
 	// release tag = release_name() before its second `-` (target has no `-`)
 	let url = env::var("CADRUM_PREBUILT_URL").unwrap_or_else(|_| format!("https://github.com/lzpel/cadrum/releases/download/{}/{}.tar.xz", &release_name()[..release_name().match_indices('-').nth(1).unwrap().0], release_name()));
 
@@ -301,24 +314,21 @@ fn bundle_runtime_libs(occt_lib_dir: &Path, libs: &[&str], prefix: bool) {
 // ---------------------------------------------------------------------------
 #[cfg(feature = "source")]
 mod source {
-	use super::{download_and_extract_tar_gz, find_occt_whitelist, OCCT_VERSION, OCC_LIBS};
+	use super::{download_and_extract_tar_gz, find_occt_whitelist, release_name, OCCT_VERSION, OCC_LIBS};
 	use std::env;
 	use std::path::{Path, PathBuf};
 
 	/// Provide OCCT into `effective_root`: download source, patch, build with CMake, paired with `occt_from_prebuilt` (selected by the `source` feature) in `resolve_occt`.
-	pub fn occt_from_source(effective_root: &Path) -> Option<Vec<PathBuf>> {
+	pub fn occt_from_source(effective_root: &Path) -> Option<[PathBuf; 6]> {
+		let url = env::var("CADRUM_SOURCE_URL").unwrap_or_else(|_| format!("https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/{}.tar.gz", OCCT_VERSION));
+
 		if let Some(dirs) = find_occt_whitelist(effective_root) {
 			return Some(dirs);
 		}
 
-		let occt_version = OCCT_VERSION;
-		let occt_url = format!("https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/{}.tar.gz", occt_version);
-
-		if !walkdir::WalkDir::new(effective_root).max_depth(2).into_iter().any(|e| e.ok().is_some_and(|e| e.file_name() == "OCCT_LGPL_EXCEPTION.txt")) {
-			eprintln!("Downloading OCCT {} from {} ...", occt_version, occt_url);
-			download_and_extract_tar_gz(&occt_url, effective_root).expect("Failed to download/extract OCCT source tarball");
-			eprintln!("OCCT source extracted successfully.");
-		}
+		eprintln!("Downloading OCCT {} from {} ...", OCCT_VERSION, url);
+		download_and_extract_tar_gz(&url, effective_root).expect("Failed to download/extract OCCT source tarball");
+		eprintln!("OCCT source extracted successfully.");
 
 		let source_dir = std::fs::read_dir(effective_root).expect("Failed to read effective_root directory").flatten().find(|e| e.file_name().to_string_lossy().starts_with("OCCT") && e.path().is_dir()).map(|e| e.path()).expect("OCCT source directory not found after extraction");
 		let mut patches = patch_from_files(&source_dir, &[include_str!("patches/pr1.patch"), include_str!("patches/pr2.patch"), include_str!("patches/pr3.patch")]);
@@ -392,11 +402,9 @@ mod source {
 			cfg.cxxflag(s);
 		});
 
-		let occt_whitelist: Vec<PathBuf> = {
-			let built = cfg.build();
-			eprintln!("OCCT built at: {}", built.display());
-			find_occt_whitelist(effective_root)?
-		};
+		cfg.build();
+		std::fs::write(effective_root.join(release_name()), format!("Built at unix={}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default())).expect("failed to write the cache marker");
+		let occt_whitelist = find_occt_whitelist(effective_root)?;
 
 		fn prune_except(dir: &Path, whitelist: &[PathBuf], is_white: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
 			for p in std::fs::read_dir(dir)?.filter_map(Result::ok).map(|v| v.path()) {
@@ -561,7 +569,7 @@ mod source {
 
 			// OCC_CONVERT_SIGNALS(signal→例外変換) を全 target で無効化。OSD_signal スタブ化と整合。
 			//
-			// このアームは「dead」ではなく実際に生きている: occt_defs_flags.cmake は OCCT 8.0.1 に
+			// このアームは「dead」ではなく実際に生きている: occt_defs_flags.cmake は OCCT 8.0.2 に
 			// 存在し `add_definitions(-DOCC_CONVERT_SIGNALS)` を含むため、ここで実際にコメントアウトされる。
 			// #209 はこれを dead と判断して削除したが、検証が wasm のみで、windows-gnu (mingw) ビルドでは
 			// 経路が生きていた。外すと OCCT が setjmp/longjmp ベースの Standard_ErrorHandler を使い、
