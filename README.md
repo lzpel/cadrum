@@ -57,7 +57,7 @@ Add this to your `Cargo.toml`:
 cadrum = "^0.9"
 ```
 
-`cargo build` automatically downloads a prebuilt OCCT 8.0.1 binary for these targets:
+`cargo build` automatically downloads a prebuilt OCCT 8.0.2 binary for these targets:
 
 | | Target | Prebuilt OCCT |
 |--|--------|----------|

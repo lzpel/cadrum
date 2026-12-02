@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 /// OCCT release used by cadrum. Update this tag when bumping OCCT versions.
 /// `release_name()` derives the GitHub Release tag, the prebuilt tarball, and the
 /// cache directory name from this.
-const OCCT_VERSION: &str = "V8_0_1";
+const OCCT_VERSION: &str = "V8_0_2";
 
 /// Build revision for prebuilt tarballs. Update this when making non-OCCT-breaking changes that require cache invalidation (e.g. patch updates, build script changes, EH encoding changes, etc).
-const BUILD_REVISION: &str = "rev4";
+const BUILD_REVISION: &str = "rev0";
 
 fn release_name() -> String {
 	let target = env::var("TARGET").unwrap();
@@ -561,7 +561,7 @@ mod source {
 
 			// OCC_CONVERT_SIGNALS(signal→例外変換) を全 target で無効化。OSD_signal スタブ化と整合。
 			//
-			// このアームは「dead」ではなく実際に生きている: occt_defs_flags.cmake は OCCT 8.0.1 に
+			// このアームは「dead」ではなく実際に生きている: occt_defs_flags.cmake は OCCT 8.0.2 に
 			// 存在し `add_definitions(-DOCC_CONVERT_SIGNALS)` を含むため、ここで実際にコメントアウトされる。
 			// #209 はこれを dead と判断して削除したが、検証が wasm のみで、windows-gnu (mingw) ビルドでは
 			// 経路が生きていた。外すと OCCT が setjmp/longjmp ベースの Standard_ErrorHandler を使い、
