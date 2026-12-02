@@ -1109,3 +1109,30 @@ fn draw_gnomon(pixmap: &mut tiny_skia::Pixmap, origin: (f32, f32), size: f32, te
 		draw_text(pixmap, label, lx, ly, text_size, color);
 	}
 }
+
+/// Tessellation parameters for `Solid::mesh` and `Edge::approximation_segments`.
+///
+/// Use `Tessellation::default()` for a scale-independent default that suits
+/// most shapes; override individual fields with struct update syntax, e.g.
+/// `Tessellation { deflection_linear: 0.1, relative_linear: false, ..Default::default() }`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tessellation {
+	/// Linear (chord) deflection: max distance between the facet/segment and the
+	/// true surface/curve. When `relative_linear` is true this is a fraction of
+	/// the edge's bounding-box size rather than an absolute distance.
+	pub deflection_linear: f64,
+	/// Angular deflection in radians: max angle between adjacent facet/segment
+	/// directions. Controls smoothness of curves independently of scale.
+	pub deflection_angular: f64,
+	/// Interpret `deflection_linear` as relative to the local feature size
+	/// (each edge's bounding-box max dimension) instead of an absolute distance.
+	pub relative_linear: bool,
+}
+
+impl Default for Tessellation {
+	fn default() -> Self {
+		// Relative 0.4% linear + 0.5 rad angular: scale-independent and "just
+		// right" for most shapes without over-tessellating.
+		Self { deflection_linear: 0.004, deflection_angular: 0.5, relative_linear: true }
+	}
+}

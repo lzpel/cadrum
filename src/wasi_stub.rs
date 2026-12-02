@@ -10,8 +10,8 @@
 //! These replace the former `cpp/wasi_stub.c` (compiled via `cc` and linked
 //! `+whole-archive`). In Rust the symbols live in cadrum's rlib, so they would be
 //! dropped before libc's late references are resolved unless something reachable
-//! pulls them in — that is what [`anchor`] does, called from the consumer's wasm init
-//! (re-exported as `cadrum::__anchor_wasi_stub`).
+//! pulls them in — that is what [`wasi_stub_anchor`] does, called from the consumer's wasm init
+//! (re-exported as `cadrum::wasi_stub_anchor`).
 //! `__cxa_atexit` is intentionally NOT defined: libc owns its real definition and a
 //! second one would be a duplicate symbol (cadrum is a cdylib, so static dtors do
 //! not auto-run anyway).
@@ -133,8 +133,7 @@ pub extern "C" fn longjmp(_env: *mut c_void, _val: i32) {
 /// C stub needed `+whole-archive`). Referencing every stub from this reachable
 /// function makes each one a link root. The calls live behind an opaque-false branch,
 /// so they are retained but never executed (the null/zero arguments are never used).
-#[doc(hidden)]
-pub fn anchor() {
+pub fn wasi_stub_anchor() {
 	if core::hint::black_box(false) {
 		// Calling these `extern "C"` *definitions* is safe; the unsafe pointer work
 		// lives inside them and never runs (this branch is opaque-false).

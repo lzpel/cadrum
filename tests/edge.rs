@@ -6,7 +6,7 @@
 //! closest point is computed analytically from the curve definition and
 //! compared to the FFI result.
 
-use cadrum::{BSplineEnd, Edge};
+use cadrum::{Boundary, Edge};
 use glam::DVec3;
 
 const TOL: f64 = 1e-6;
@@ -63,7 +63,7 @@ fn project_on_bspline_converges_to_interpolant() {
 	// project somewhere on the ring; its distance is roughly the ring's
 	// mean radius (≈1.0 here since all control points are unit-distant).
 	let pts = [DVec3::new(1.0, 0.0, 0.0), DVec3::new(0.0, 1.0, 0.0), DVec3::new(-1.0, 0.0, 0.0), DVec3::new(0.0, -1.0, 0.0)];
-	let e = Edge::bspline(pts.iter(), BSplineEnd::Periodic).unwrap();
+	let e = Edge::bspline(pts.iter(), Boundary::Periodic).unwrap();
 	let (cp, tg) = e.project(DVec3::ZERO);
 	// A periodic cubic B-spline interpolating 4 unit-distance points is
 	// not a perfect circle — it "cuts the corner" between knots, so the

@@ -1,6 +1,6 @@
 //! Demo of `Solid::extrude`: push a closed 2D profile along a direction vector.
 
-use cadrum::{BSplineEnd, DVec3, Edge, Error, Solid};
+use cadrum::{Boundary, DVec3, Edge, Error, Solid};
 
 /// Circle extruded at a steep angle → oblique cylinder.
 fn build_oblique_cylinder() -> Result<Solid, Error> {
@@ -35,7 +35,7 @@ fn build_heart() -> Result<Solid, Error> {
 			DVec3::new(-4.0, 1.5, 0.0),
 			DVec3::new(-2.0, -1.5, 0.0),
 		],
-		BSplineEnd::Periodic,
+		Boundary::Periodic,
 	)?];
 	Solid::extrude(&profile, DVec3::Z * 7.0)
 }

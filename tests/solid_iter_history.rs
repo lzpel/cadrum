@@ -5,7 +5,7 @@
 //! 含み、Generated(edge→face の新規面) は含まない。詳細は
 //! notes/20260603-history定義の明確化.md を参照。
 
-use cadrum::{DVec3, Edge, ProfileOrient, Solid};
+use cadrum::{DVec3, Edge, Frame, Solid};
 use std::collections::HashSet;
 use std::f64::consts::TAU;
 
@@ -26,7 +26,7 @@ fn test_no_face_source_ops_have_empty_history() {
 
 	let profile = [Edge::circle(1.0, DVec3::Z).expect("circle")];
 	let spine = [Edge::line(DVec3::ZERO, DVec3::Z * 5.0).expect("line")];
-	let swept = Solid::sweep(&profile, &spine, ProfileOrient::Fixed).expect("sweep");
+	let swept = Solid::sweep(&profile, &spine, Frame::Fixed).expect("sweep");
 	assert_eq!(swept.iter_history().count(), 0, "sweep");
 
 	let lower = [Edge::circle(3.0, DVec3::Z).expect("circle")];

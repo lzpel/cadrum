@@ -101,39 +101,14 @@
 //! - `type Foo;` などの associated type 宣言は無視される（メソッド生成対象外）
 
 use crate::common::boolean::Boolean;
+use crate::common::boundary::Boundary;
 use crate::common::color::Color;
 use crate::common::error::Error;
-use crate::common::mesh::Mesh;
+use crate::common::frame::Frame;
+use crate::common::mesh::{Mesh, Tessellation};
 use crate::common::surface::Surface;
 use glam::{DMat3, DQuat, DVec3};
 use std::fmt::Debug;
-
-/// Tessellation parameters for `Solid::mesh` and `Edge::approximation_segments`.
-///
-/// Use `Tessellation::default()` for a scale-independent default that suits
-/// most shapes; override individual fields with struct update syntax, e.g.
-/// `Tessellation { deflection_linear: 0.1, relative_linear: false, ..Default::default() }`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Tessellation {
-	/// Linear (chord) deflection: max distance between the facet/segment and the
-	/// true surface/curve. When `relative_linear` is true this is a fraction of
-	/// the edge's bounding-box size rather than an absolute distance.
-	pub deflection_linear: f64,
-	/// Angular deflection in radians: max angle between adjacent facet/segment
-	/// directions. Controls smoothness of curves independently of scale.
-	pub deflection_angular: f64,
-	/// Interpret `deflection_linear` as relative to the local feature size
-	/// (each edge's bounding-box max dimension) instead of an absolute distance.
-	pub relative_linear: bool,
-}
-
-impl Default for Tessellation {
-	fn default() -> Self {
-		// Relative 0.4% linear + 0.5 rad angular: scale-independent and "just
-		// right" for most shapes without over-tessellating.
-		Self { deflection_linear: 0.004, deflection_angular: 0.5, relative_linear: true }
-	}
-}
 
 // ==================== Transform ====================
 
@@ -187,109 +162,6 @@ pub trait Transform: Sized {
 		let (axis, angle) = DQuat::from_mat3(&DMat3::from_cols(y.cross(z), y, z)).to_axis_angle();
 		self.rotate(DVec3::ZERO, axis, angle)
 	}
-}
-
-// ==================== ProfileOrient ====================
-
-/// Controls how the cross-section profile is oriented as it travels along the
-/// spine in [`SolidStruct::sweep`] and [`SolidStruct::sweep_sections`].
-///
-/// **どれを選ぶか:**
-///
-/// | やりたいこと | 選ぶ variant |
-/// |---|---|
-/// | 直線押し出し / profile を回したくない | [`Fixed`](Self::Fixed) |
-/// | ねじ・バネ・つる (helix 系) | [`Torsion`](Self::Torsion) または [`Up`](Self::Up)`(axis)` |
-/// | 道路・線路・パイプ (重力方向を保ちたい) | [`Up`](Self::Up)`(DVec3::Z)` |
-/// | 上記に当てはまらない 3D 自由曲線 | [`Torsion`](Self::Torsion) |
-/// | 任意の捻り制御 (メビウスの輪等) | [`Auxiliary`](Self::Auxiliary)`(&aux_spine)` |
-///
-/// **`Torsion` と `Up(axis)` の関係**: helix のような定曲率・定 torsion 曲線では、
-/// この 2 つは数学的に等価なトリヘドロンを生成します。`Torsion` は曲線の主法線
-/// (= `d²C/dt²` の T 直交成分) に profile を貼り付け、`Up` はユーザが渡した
-/// 方向を T 直交平面に射影して binormal にする — helix 上ではこの 2 つが
-/// 同じ axis を指すため、結果が一致します。helix 以外の曲線では一致しません。
-#[derive(Clone, Copy)]
-pub enum ProfileOrient<'a> {
-	/// Profile is parallel-transported along the spine **without rotating**.
-	/// All cross-sections stay parallel to the starting orientation.
-	///
-	/// - **適**: 直線 spine (押し出し)
-	/// - **不適**: 曲がる spine (profile が tangent と直交しなくなり、見た目が壊れる)
-	Fixed,
-
-	/// Profile rotates following the spine's principal normal direction
-	/// (= the T-perpendicular component of `d²C/dt²`). Equivalent to OCCT's
-	/// raw Frenet–Serret frame.
-	///
-	/// - **適**: helix, spring, screw thread, twisted ribbon — 定曲率・
-	///   定 torsion な曲線、および 3D 自由曲線で「曲線の自然な捻れ」を
-	///   profile に反映させたいケース
-	/// - **不適**: 変曲点 (curvature → 0) を含む 2D / 3D スプライン。
-	///   変曲点で N が不定になり profile が 180° flip しうる。その場合は
-	///   `Up` を使う
-	Torsion,
-
-	/// Profile keeps the given direction as its "up" axis (binormal).
-	///
-	/// - **適**: 道路 (`up = DVec3::Z`), 線路, パイプ, 運河 — 重力方向を
-	///   保ちたい sweep 全般
-	/// - **不適**: 任意の点で `up` が tangent と平行になる spine
-	Up(DVec3),
-
-	/// Profile orientation is controlled by an auxiliary spine curve.
-	/// The profile's X axis tracks the direction toward the auxiliary spine.
-	///
-	/// - **適**: メビウスの輪、ステラレーターの断面回転、任意の捻り制御
-	Auxiliary(&'a [crate::Edge]),
-}
-
-// ==================== BSplineEnd ====================
-
-/// End-condition selector for [`EdgeStruct::bspline`].
-///
-/// A cubic B-spline interpolating N data points has 4(N−1) coefficient
-/// degrees of freedom. The interpolation conditions plus C¹/C² continuity
-/// at internal knots fix all but **2** of those. This enum chooses how
-/// the remaining 2 degrees are determined.
-///
-/// **どれを選ぶか:**
-///
-/// | やりたいこと | 選ぶ variant |
-/// |---|---|
-/// | 閉じた断面プロファイル (プラズマ poloidal section, 自由曲線リング) | [`Periodic`](Self::Periodic) |
-/// | 開いた自由曲線で端点接線が分からない | [`NotAKnot`](Self::NotAKnot) |
-/// | 開いた自由曲線で端点接線が物理的に決まっている | [`Clamped`](Self::Clamped) |
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum BSplineEnd {
-	/// Build a periodic curve. Start and end coincide with **C² continuity**
-	/// (position + tangent + curvature all match at the wrap-around).
-	/// The first data point must NOT be repeated at the end — periodicity
-	/// is encoded in the basis function structure. Passing a duplicated
-	/// endpoint yields [`Error::Edge`].
-	///
-	/// Requires ≥ 3 distinct points. The most common choice for closed
-	/// profile curves (plasma poloidal sections, screw threads, gear teeth)
-	/// where the start/end seam should be invisible.
-	Periodic,
-
-	/// Open curve, end conditions chosen so that the cubics on the first
-	/// two intervals collapse into a single cubic (and likewise at the
-	/// other end). The 2nd and (N−1)th data points behave as plain
-	/// interpolation targets that do not act as real knots.
-	///
-	/// This is the default in MATLAB, SciPy, and OCCT itself. Best when
-	/// nothing is known about end behavior — gives the most "natural"
-	/// looking boundary because the boundary cubic is fit to 3 data
-	/// points instead of being constrained by an artificial derivative
-	/// condition. Requires ≥ 2 points.
-	NotAKnot,
-
-	/// Open curve with explicit start/end tangent vectors. The magnitude
-	/// of each vector controls how strongly the curve is pulled along
-	/// that direction near the boundary — a unit vector gives a gentle
-	/// hint, a longer vector pulls more aggressively. Requires ≥ 2 points.
-	Clamped { start: DVec3, end: DVec3 },
 }
 
 // ==================== EdgeStruct ====================
@@ -414,7 +286,7 @@ pub trait EdgeStruct: Sized + Clone + Debug + Transform {
 	///
 	/// - Degree: 3 (cubic)
 	/// - Parameterization: chord-length
-	/// - End behavior: chosen by `end` (see [`BSplineEnd`])
+	/// - End behavior: chosen by `end` (see [`Boundary`])
 	///
 	/// Returns one `Edge` wrapping a single `Geom_BSplineCurve`. Use as a
 	/// sweep/loft section by wrapping in `vec![...]` or `&[edge]`.
@@ -423,10 +295,10 @@ pub trait EdgeStruct: Sized + Clone + Debug + Transform {
 	///
 	/// Returns [`Error::Edge`] if:
 	/// - point count is below the minimum (≥3 for `Periodic`, ≥2 otherwise)
-	/// - `BSplineEnd::Periodic` is requested but the first and last points
+	/// - `Boundary::Periodic` is requested but the first and last points
 	///   coincide (periodicity is encoded in the basis; do not duplicate)
 	/// - OCCT's interpolation fails (degenerate point distribution, etc.)
-	fn bspline<'a>(points: impl IntoIterator<Item = &'a DVec3>, end: BSplineEnd) -> Result<Self, Error>;
+	fn bspline<'a>(points: impl IntoIterator<Item = &'a DVec3>, end: Boundary) -> Result<Self, Error>;
 }
 
 /// Backend-independent face trait (pub(crate) — not exposed to users).
@@ -668,12 +540,12 @@ pub trait SolidStruct: Sized + Clone + Debug + Transform {
 	/// produces a shell rather than a solid and an error is returned.
 	///
 	/// `orient` selects how the profile is oriented along the spine. See
-	/// [`ProfileOrient`] for the trade-offs between [`Fixed`](ProfileOrient::Fixed),
-	/// [`Torsion`](ProfileOrient::Torsion), and [`Up`](ProfileOrient::Up).
+	/// [`Frame`] for the trade-offs between [`Fixed`](Frame::Fixed),
+	/// [`Torsion`](Frame::Torsion), and [`Up`](Frame::Up).
 	// 戻り型は単一 `Self` 固定。MakePipeShell が compound を返すことは closed
 	// face 入力に対しては実質起きないため、`Vec<Self>` に拡張する手間を省いた。
 	// 想定外ケースに当たったら `Solid::new` の debug_assert で気付ける。
-	fn sweep<'a, 'b, 'c>(profile: impl IntoIterator<Item = &'a Self::Edge>, spine: impl IntoIterator<Item = &'b Self::Edge>, orient: ProfileOrient<'c>) -> Result<Self, Error>
+	fn sweep<'a, 'b, 'c>(profile: impl IntoIterator<Item = &'a Self::Edge>, spine: impl IntoIterator<Item = &'b Self::Edge>, orient: Frame<'c>) -> Result<Self, Error>
 	where
 		Self::Edge: 'a + 'b;
 
