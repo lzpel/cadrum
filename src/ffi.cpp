@@ -1174,7 +1174,7 @@ std::unique_ptr<TopoDS_Edge> make_arc_edge(
 // and ≥ 6). Each (x, y, z) triple is one interpolation target — the
 // resulting curve passes through every input point.
 //
-// `end_kind` selects the end-condition variant of `BSplineEnd`:
+// `end_kind` selects the end-condition variant of `Boundary`:
 //   0 = Periodic — wraps around with C² continuity. Periodic is encoded
 //       in the basis; the caller must NOT duplicate the first point at
 //       the end. Needs ≥ 3 points (Rust side validates).

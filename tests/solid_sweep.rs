@@ -4,7 +4,7 @@
 //! - 閉じた periodic spine + periodic auxiliary guide の sweep が通る
 //! - 捻れた輪の体積が Pappus の定理と一致する
 
-use cadrum::{BSplineEnd, DQuat, DVec3, Edge, Error, ProfileOrient, Solid};
+use cadrum::{Boundary, DQuat, DVec3, Edge, Error, Frame, Solid};
 
 /// spine/aux の補間点数。
 const CURVE_STEPS: usize = 24;
@@ -34,14 +34,14 @@ fn square_profile(spine: &Edge) -> Result<Vec<Edge>, Error> {
 	Ok(square.into_iter().map(|e| e.align_z(spine.start_tangent(), spine.start_point()).translate(spine.start_point())).collect())
 }
 
-/// spine も aux も periodic B-spline 1 本のまま `ProfileOrient::Auxiliary` で sweep。
+/// spine も aux も periodic B-spline 1 本のまま `Frame::Auxiliary` で sweep。
 /// 素の OCCT 8.0.1 ではこの組み合わせは Error::Sweep になるか破綻形状を返すので、
 /// patches/pr1.patch (fix D) と patches/pr2.patch (fix A) が効いていることの回帰テスト。
 fn closed_auxiliary_sweep() -> Result<Solid, Error> {
-	let spine = Edge::bspline(&sample(0, CURVE_STEPS), BSplineEnd::Periodic)?;
-	let aux = Edge::bspline(&sample(1, CURVE_STEPS), BSplineEnd::Periodic)?;
+	let spine = Edge::bspline(&sample(0, CURVE_STEPS), Boundary::Periodic)?;
+	let aux = Edge::bspline(&sample(1, CURVE_STEPS), Boundary::Periodic)?;
 	let profile = square_profile(&spine)?;
-	Solid::sweep(&profile, &[spine], ProfileOrient::Auxiliary(&[aux]))
+	Solid::sweep(&profile, &[spine], Frame::Auxiliary(&[aux]))
 }
 
 // ==================== (1) 閉じた spine + guide の sweep が通る ====================
