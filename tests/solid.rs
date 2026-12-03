@@ -193,3 +193,28 @@ fn test_contains() {
 	assert!(!shape.contains(dvec3(20.0, 5.0, 5.0))); // 外
 	assert!(!shape.contains(dvec3(-0.1, 5.0, 5.0))); // 外寄り
 }
+
+// ==================== shallow ====================
+
+#[test]
+fn test_shallow_shares_ids_and_moves_independently() {
+	let shape = test_box();
+	let face_ids: Vec<u64> = shape.iter_face().map(|f| f.id()).collect();
+	let instance = shape.shallow().translate(dvec3(100.0, 0.0, 0.0));
+	assert_eq!(shape.id(), instance.id(), "shallow shares the solid id");
+	assert_eq!(face_ids, instance.iter_face().map(|f| f.id()).collect::<Vec<u64>>(), "shallow shares face ids");
+	assert_ne!(shape.id(), shape.clone().id(), "Clone yields a fresh id");
+	assert!((instance.bounding_box()[0].x - shape.bounding_box()[0].x - 100.0).abs() < 1e-6, "the instance moves alone");
+	assert!((instance.volume() - shape.volume()).abs() < 1e-6);
+}
+
+#[test]
+fn test_scale_and_mirror_borrow() {
+	let shape = test_box();
+	let scaled = shape.scale(DVec3::ZERO, 2.0);
+	let mirrored = shape.mirror(DVec3::ZERO, DVec3::X);
+	assert_ne!(shape.id(), scaled.id(), "scale rebuilds topology");
+	assert_ne!(shape.id(), mirrored.id(), "mirror rebuilds topology");
+	assert!((shape.volume() - 1000.0).abs() < 1e-3, "the original is untouched");
+	assert!((mirrored.volume() - 1000.0).abs() < 1e-3);
+}
