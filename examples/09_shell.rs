@@ -39,7 +39,7 @@ fn main() -> Result<(), Error> {
 
 	let result = [hollow_cube()?.color("#d0a878"), sealed_cube()?.color("#6fbf73").translate(DVec3::Y * 10.0), halved_shelled_torus(1.0)?.color("#ff5e00").translate(DVec3::X * 18.0), halved_shelled_torus(-1.0)?.color("#0052ff").translate(DVec3::X * 18.0 + DVec3::Y * 10.0)];
 
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	// Isometric view from (1, 1, 2) with shading so the cavity depth reads
 	// naturally.
