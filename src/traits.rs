@@ -100,7 +100,6 @@
 //! - `#[cfg(...)]` は直前1行のみ認識し、続く fn に付与される
 //! - `type Foo;` などの associated type 宣言は無視される（メソッド生成対象外）
 
-use crate::common::boolean::Boolean;
 use crate::common::boundary::Boundary;
 use crate::common::color::Color;
 use crate::common::error::Error;
@@ -625,18 +624,12 @@ pub trait SolidStruct: Sized + Clone + Debug + Transform {
 	// Per-result-Solid face derivation history is attached to each Solid via
 	// `Solid::iter_history()`; no separate metadata channel.
 	//
-	// ユーザーは `Boolean<S>` (= Solid に対する `+`/`-`/`*` 演算子で構築) を
-	// `.build()` / `.build_vec()` に渡す経路を使う。下記 2 メソッドが Boolean<S>
-	// と FFI を繋ぐ通路:
-	//
-	// - `boolean(solids, clauses)` — `&Self` を shallow copy しつつ Boolean を構築。
-	//   バックエンドは TShape identity を保つ複製 (OCCT なら clone_shape_handle) を行う。
-	//   common::boolean 内のすべての solid 複製はこの経路を通る。
-	// - `boolean_build(&Boolean)` — DIMACS-flat DNF の `clauses` を FFI に渡して評価。
-	fn boolean<'a>(solids: impl IntoIterator<Item = &'a Self>, clauses: impl IntoIterator<Item = i64>) -> Boolean<Self>
+	// ユーザーは `Boolean` (= `&Solid` に対する `+`/`-`/`*` 演算子で構築) の
+	// `.build()` / `.build_vec()` を使う。`boolean_build` は DIMACS-flat DNF の
+	// `clauses` (リテラル i は `solids` の i 番目、1 始まり) を FFI に渡して評価する。
+	fn boolean_build<'a>(solids: impl IntoIterator<Item = &'a Self>, clauses: &[i64]) -> Result<Vec<Self>, Error>
 	where
 		Self: 'a;
-	fn boolean_build(b: &Boolean<Self>) -> Result<Vec<Self>, Error>;
 
 	// --- I/O ---
 	// Co-located with constructors: STEP / BRep readers return `Vec<Self>` (a

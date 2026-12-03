@@ -1,6 +1,6 @@
 //! Boolean expression tree over Solids.
 //!
-//! `Boolean<S>` は `Solid` の `+`/`-`/`*` で構築される遅延式ツリー。内部表現は
+//! `Boolean<'a, S>` は `&Solid` の `+`/`-`/`*` で構築される遅延式ツリー。内部表現は
 //! DIMACS-flat DNF (`Vec<i64>` + 0 終端)。エンコーディングと合成規則の詳細は
 //! `notes/20260527-boolean演算の刷新.md` を参照。
 //!
@@ -11,25 +11,13 @@ use crate::common::error::Error;
 use crate::traits::SolidStruct;
 use std::ops::{Add, Mul, Sub};
 
-pub struct Boolean<S: SolidStruct> {
-	pub(crate) solids: Vec<S>,
-	pub(crate) clauses: Vec<i64>, // 0-terminated DNF
+#[derive(Clone)]
+pub struct Boolean<'a, S: SolidStruct> {
+	solids: Vec<&'a S>, // borrowed, so face ids match the caller's and the expression cannot outlive its operands
+	clauses: Vec<i64>,  // 0-terminated DNF
 }
 
-impl<S: SolidStruct> Boolean<S> {
-	/// `S::boolean(...)` 専用コンストラクタ。
-	pub(crate) fn from_parts(solids: Vec<S>, clauses: Vec<i64>) -> Self {
-		Boolean { solids, clauses }
-	}
-
-	/// 内部表現アクセサ (FFI 用)。
-	pub fn solids(&self) -> &[S] {
-		&self.solids
-	}
-	pub fn clauses(&self) -> &[i64] {
-		&self.clauses
-	}
-
+impl<'a, S: SolidStruct> Boolean<'a, S> {
 	/// FFI を呼んで結果が単一 Solid なら返す。複数または 0 個なら `NotOne(n)`。
 	pub fn build(self) -> Result<S, Error> {
 		let mut v = self.build_vec()?;
@@ -41,10 +29,7 @@ impl<S: SolidStruct> Boolean<S> {
 
 	/// FFI を呼んで全ピースを返す。空式は `NotOne(0)`。
 	pub fn build_vec(self) -> Result<Vec<S>, Error> {
-		if self.solids.is_empty() || self.clauses.is_empty() {
-			return Err(Error::NotOne(0));
-		}
-		S::boolean_build(&self)
+		S::boolean_build(self.solids, &self.clauses)
 	}
 
 	// DNF 上で閉じる合成 (規則は notes/20260527 参照)。
@@ -108,89 +93,51 @@ impl<S: SolidStruct> Boolean<S> {
 	}
 }
 
-impl<S: SolidStruct> Clone for Boolean<S> {
-	fn clone(&self) -> Self {
-		// `S::boolean` 経由の shallow copy で TShape identity を保つ。`self.solids.clone()`
-		// は deep_copy が走り face id が変わるため不可。
-		S::boolean(self.solids.iter(), self.clauses.iter().copied())
-	}
-}
-
 // ==================== TryFrom (終端評価) ====================
 
-impl<S: SolidStruct> TryFrom<Boolean<S>> for Vec<S> {
+impl<'a, S: SolidStruct> TryFrom<Boolean<'a, S>> for Vec<S> {
 	type Error = Error;
-	fn try_from(b: Boolean<S>) -> Result<Self, Error> {
+	fn try_from(b: Boolean<'a, S>) -> Result<Self, Error> {
 		b.build_vec()
 	}
 }
 
 // ==================== From / 演算子 ====================
 //
-// `From` が `Solid`/`&Solid` → `Boolean<S>` の入口。演算子は `Boolean<S>` 左辺に集約
-// (dnf 呼び出しはこのファイルのみ)。裸の Solid/&Solid 左辺の糖衣は orphan rule で
-// generic 化できず、src/lib.rs の impl_solid_boolean_ops! が生成する。
+// `From<&S>` が `Boolean` の入口。演算子は `Boolean` 左辺に集約 (dnf 呼び出しはこのファイルのみ)。
+// 裸の `&Solid` 左辺の糖衣は orphan rule で generic 化できず、src/lib.rs の
+// impl_solid_boolean_ops! が生成する。
 
-impl<S: SolidStruct> From<S> for Boolean<S> {
-	// owned でも借用渡し。metadata move 最適化はしない (generic 契約の軽微なコスト)。
-	fn from(s: S) -> Self {
-		S::boolean(std::iter::once(&s), [1i64, 0])
-	}
-}
-
-impl<'a, S: SolidStruct> From<&'a S> for Boolean<S> {
+impl<'a, S: SolidStruct> From<&'a S> for Boolean<'a, S> {
 	fn from(s: &'a S) -> Self {
-		S::boolean(std::iter::once(s), [1i64, 0])
+		Boolean { solids: vec![s], clauses: vec![1, 0] }
 	}
 }
 
-// `Boolean<S>` 左辺の `+`/`-`/`*`。RHS を `.into()` で `Boolean<S>` 化 (reflexive /
-// 上記 From) して dnf 合成。値 RHS と参照 RHS でライフタイムが違うので 2 アーム。
 macro_rules! boolean_lhs_ops {
-	(& $rhs:ty) => {
-		impl<'a, S: SolidStruct> Add<&'a $rhs> for Boolean<S> {
-			type Output = Boolean<S>;
-			fn add(self, rhs: &'a $rhs) -> Boolean<S> {
-				Boolean::dnf_union(self, rhs.into())
-			}
-		}
-		impl<'a, S: SolidStruct> Sub<&'a $rhs> for Boolean<S> {
-			type Output = Boolean<S>;
-			fn sub(self, rhs: &'a $rhs) -> Boolean<S> {
-				Boolean::dnf_subtract(self, rhs.into())
-			}
-		}
-		impl<'a, S: SolidStruct> Mul<&'a $rhs> for Boolean<S> {
-			type Output = Boolean<S>;
-			fn mul(self, rhs: &'a $rhs) -> Boolean<S> {
-				Boolean::dnf_intersect(self, rhs.into())
-			}
-		}
-	};
 	($rhs:ty) => {
-		impl<S: SolidStruct> Add<$rhs> for Boolean<S> {
-			type Output = Boolean<S>;
-			fn add(self, rhs: $rhs) -> Boolean<S> {
+		impl<'a, S: SolidStruct> Add<$rhs> for Boolean<'a, S> {
+			type Output = Boolean<'a, S>;
+			fn add(self, rhs: $rhs) -> Boolean<'a, S> {
 				Boolean::dnf_union(self, rhs.into())
 			}
 		}
-		impl<S: SolidStruct> Sub<$rhs> for Boolean<S> {
-			type Output = Boolean<S>;
-			fn sub(self, rhs: $rhs) -> Boolean<S> {
+		impl<'a, S: SolidStruct> Sub<$rhs> for Boolean<'a, S> {
+			type Output = Boolean<'a, S>;
+			fn sub(self, rhs: $rhs) -> Boolean<'a, S> {
 				Boolean::dnf_subtract(self, rhs.into())
 			}
 		}
-		impl<S: SolidStruct> Mul<$rhs> for Boolean<S> {
-			type Output = Boolean<S>;
-			fn mul(self, rhs: $rhs) -> Boolean<S> {
+		impl<'a, S: SolidStruct> Mul<$rhs> for Boolean<'a, S> {
+			type Output = Boolean<'a, S>;
+			fn mul(self, rhs: $rhs) -> Boolean<'a, S> {
 				Boolean::dnf_intersect(self, rhs.into())
 			}
 		}
 	};
 }
-boolean_lhs_ops!(Boolean<S>);
-boolean_lhs_ops!(S);
-boolean_lhs_ops!(&S);
+boolean_lhs_ops!(Boolean<'a, S>);
+boolean_lhs_ops!(&'a S);
 
 // ==================== Default (= ⊥ / union の単位元) ====================
 //
@@ -199,7 +146,7 @@ boolean_lhs_ops!(&S);
 // `dnf_union(default(), b) == b` なので union の単位元として正しい。
 // intersect では零元 (annihilator) になるため init に使ってはいけない — intersect の集約は
 // init を持たない `reduce(|a, b| a * b)` を使う (単位元 ⊤ は buildable な solid に表現不可)。
-impl<S: SolidStruct> Default for Boolean<S> {
+impl<'a, S: SolidStruct> Default for Boolean<'a, S> {
 	fn default() -> Self {
 		Boolean { solids: Vec::new(), clauses: Vec::new() }
 	}
