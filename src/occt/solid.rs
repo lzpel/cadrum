@@ -5,6 +5,7 @@ use super::ffi::{RustReader, RustWriter};
 use crate::common::color::Color;
 use crate::common::error::Error;
 use crate::common::frame::Frame;
+use crate::common::step::Step;
 use crate::traits::{Scale, SolidStruct, Transform};
 use glam::DVec3;
 use std::io::Write;
@@ -458,11 +459,11 @@ impl SolidStruct for Solid {
 
 	// ==================== I/O ====================
 
-	fn read_step<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error> {
+	fn read_step<R: std::io::Read>(reader: &mut R, step: Step) -> Result<Vec<Self>, Error> {
 		let mut rust_reader = RustReader::from_ref(reader);
 		let mut ids: Vec<u64> = Default::default();
 		let mut rgb: Vec<f32> = Default::default();
-		let solids = ffi::read_step_color_stream(&mut rust_reader, &mut ids, &mut rgb).map_err(|e| Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("step: {}", e.what()))))?;
+		let solids = ffi::read_step_color_stream(&mut rust_reader, step.unit as u8, &mut ids, &mut rgb).map_err(|e| Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("step: {}", e.what()))))?;
 		let colormap: std::collections::HashMap<u64, Color> = ids.into_iter().zip(rgb.chunks_exact(3)).map(|(id, c)| (id, Color { r: c[0], g: c[1], b: c[2] })).collect();
 		Ok(Solid::from_ffi(&solids, &colormap, &[]))
 	}
@@ -482,7 +483,7 @@ impl SolidStruct for Solid {
 		Ok(Solid::from_ffi(&solids, &colormap, &[]))
 	}
 
-	fn write_step<'a, W: std::io::Write>(solids: impl IntoIterator<Item = &'a Self>, writer: &mut W) -> Result<(), Error>
+	fn write_step<'a, W: std::io::Write>(solids: impl IntoIterator<Item = &'a Self>, writer: &mut W, step: Step) -> Result<(), Error>
 	where
 		Self: 'a,
 	{
@@ -496,7 +497,7 @@ impl SolidStruct for Solid {
 			rgb.extend_from_slice(&[c.r, c.g, c.b]);
 		}
 		let mut rust_writer = RustWriter::from_ref(writer);
-		ffi::write_step_color_stream(&vec, &ids, &rgb, &mut rust_writer).map_err(|e| Error::Io(std::io::Error::other(format!("step: {}", e.what()))))
+		ffi::write_step_color_stream(&vec, &ids, &rgb, step.assembly as u8, step.unit as u8, &mut rust_writer).map_err(|e| Error::Io(std::io::Error::other(format!("step: {}", e.what()))))
 	}
 
 	fn write_brep<'a, W: std::io::Write>(solids: impl IntoIterator<Item = &'a Self>, writer: &mut W) -> Result<(), Error>

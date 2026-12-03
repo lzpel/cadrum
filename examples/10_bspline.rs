@@ -38,7 +38,7 @@ fn main() -> Result<(), cadrum::Error> {
 	let plasma = Solid::bspline(M, N, true, true, point).expect("2-period bspline torus should succeed");
 	let objects = [plasma.color("cyan")];
 
-	Solid::write_step(&objects, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&objects, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&objects, Default::default())?;
 	let scene = mesh.scene(cadrum::SceneOption { view: DVec3::new(0.05, 0.05, 1.0), up: DVec3::Y, hidden_edges: false, shading: true });

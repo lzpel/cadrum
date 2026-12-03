@@ -194,14 +194,14 @@ impl Solid {
 	pub fn boolean_build<'a>(solids: impl IntoIterator<Item = &'a Solid>, clauses: &[i64]) -> Result<Vec<Solid>, Error> {
 		<Self as SolidStruct>::boolean_build(solids, clauses)
 	}
-	pub fn read_step<R: std::io::Read>(reader: &mut R) -> Result<Vec<Solid>, Error> {
-		<Self as SolidStruct>::read_step(reader)
+	pub fn read_step<R: std::io::Read>(reader: &mut R, step: Step) -> Result<Vec<Solid>, Error> {
+		<Self as SolidStruct>::read_step(reader, step)
 	}
 	pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Vec<Solid>, Error> {
 		<Self as SolidStruct>::read_brep(reader)
 	}
-	pub fn write_step<'a, W: std::io::Write>(solids: impl IntoIterator<Item = &'a Solid>, writer: &mut W) -> Result<(), Error> {
-		<Self as SolidStruct>::write_step(solids, writer)
+	pub fn write_step<'a, W: std::io::Write>(solids: impl IntoIterator<Item = &'a Solid>, writer: &mut W, step: Step) -> Result<(), Error> {
+		<Self as SolidStruct>::write_step(solids, writer, step)
 	}
 	pub fn write_brep<'a, W: std::io::Write>(solids: impl IntoIterator<Item = &'a Solid>, writer: &mut W) -> Result<(), Error> {
 		<Self as SolidStruct>::write_brep(solids, writer)

@@ -100,9 +100,9 @@ pub extern "C" fn volume() -> f64 {
 	let solid = Solid::cube(DVec3::ZERO, DVec3::new(10.0, 20.0, 30.0)).color("#4a90d9");
 	// Round-trip STEP through memory, never a file, so the OSD_File stub layer stays out of it.
 	let mut bytes: Vec<u8> = Vec::new();
-	Solid::write_step([&solid], &mut bytes).expect("write_step to memory failed");
+	Solid::write_step([&solid], &mut bytes, Default::default()).expect("write_step to memory failed");
 	let mut cursor = std::io::Cursor::new(&bytes);
-	let solids = Solid::read_step(&mut cursor).expect("read_step from memory failed");
+	let solids = Solid::read_step(&mut cursor, Default::default()).expect("read_step from memory failed");
 	solids.first().expect("no solid after round-trip").volume()
 }
 

@@ -107,7 +107,7 @@ fn main() -> Result<(), Error> {
 	let example_name = std::path::Path::new(file!()).file_stem().unwrap().to_str().unwrap();
 	let all = [build_m2_screw()?, build_u_pipe()?, build_moebius(3.)?];
 
-	Solid::write_step(&all, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&all, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	// Helical threads have dense hidden lines that clutter the output; disable them.
 	let mesh = Solid::mesh(&all, Default::default())?;

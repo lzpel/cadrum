@@ -107,6 +107,7 @@ use crate::common::color::Color;
 use crate::common::error::Error;
 use crate::common::frame::Frame;
 use crate::common::mesh::{Mesh, Tessellation};
+use crate::common::step::Step;
 use crate::common::surface::Surface;
 use glam::{DMat3, DQuat, DVec3};
 use std::fmt::Debug;
@@ -657,11 +658,11 @@ pub trait SolidStruct: Sized + Clone + Debug + Transform + Scale {
 	// build path symmetrical with `Solid::cube` etc.), writers/`mesh` consume
 	// solids. Putting them on Solid concentrates the type's surface and keeps
 	// the crate root free of generic names like `mesh` / `write_step`.
-	fn read_step<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error>;
+	fn read_step<R: std::io::Read>(reader: &mut R, step: Step) -> Result<Vec<Self>, Error>;
 	/// BRep is OCCT's `BinTools` binary format. The ASCII `BRepTools` flavour is not
 	/// supported — see `notes/20260714-BRep_textを捨てて前置マジックに移行.md`.
 	fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error>;
-	fn write_step<'a, W: std::io::Write>(solids: impl IntoIterator<Item = &'a Self>, writer: &mut W) -> Result<(), Error>
+	fn write_step<'a, W: std::io::Write>(solids: impl IntoIterator<Item = &'a Self>, writer: &mut W, step: Step) -> Result<(), Error>
 	where
 		Self: 'a;
 	fn write_brep<'a, W: std::io::Write>(solids: impl IntoIterator<Item = &'a Self>, writer: &mut W) -> Result<(), Error>
