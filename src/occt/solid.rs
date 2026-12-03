@@ -2,7 +2,6 @@ use super::edge::{wires_from_edges, Edge};
 use super::face::Face;
 use super::ffi;
 use super::ffi::{RustReader, RustWriter};
-use crate::common::boolean::Boolean;
 use crate::common::color::Color;
 use crate::common::error::Error;
 use crate::common::frame::Frame;
@@ -414,33 +413,25 @@ impl SolidStruct for Solid {
 
 	// ==================== Boolean primitive ====================
 
-	fn boolean<'a>(solids: impl IntoIterator<Item = &'a Self>, clauses: impl IntoIterator<Item = i64>) -> Boolean<Self>
+	fn boolean_build<'a>(solids: impl IntoIterator<Item = &'a Self>, clauses: &[i64]) -> Result<Vec<Self>, Error>
 	where
 		Self: 'a,
 	{
-		// TShape* を共有する shallow copy で Boolean を組む。Solid::clone() (=
-		// BRepBuilderAPI_Copy) と違い、各 face の id() が元と一致するため
-		// boolean 結果の history (post_id, src_id) を呼び出し側の face id と
-		// 照合できる。
-		let solids: Vec<Solid> = solids.into_iter().map(|s| Solid { inner: ffi::clone_solid_handle(&s.inner), edges: OnceLock::new(), faces: OnceLock::new(), colormap: s.colormap.clone(), history: s.history.clone() }).collect();
-		Boolean::from_parts(solids, clauses.into_iter().collect())
-	}
-	fn boolean_build(b: &Boolean<Self>) -> Result<Vec<Self>, Error> {
 		// CellsBuilder ベースの一括評価。DIMACS-flat DNF (`clauses`) を C++ 側に渡す。
-		let (solids, clauses) = (b.solids(), b.clauses());
+		let solids: Vec<&Solid> = solids.into_iter().collect();
 		if solids.is_empty() || clauses.is_empty() {
 			return Err(Error::NotOne(0));
 		}
 		debug_assert!(clauses.last() == Some(&0), "clauses must be 0-terminated");
 
-		let solid_vec = Solid::to_ffi(solids);
+		let solid_vec = Solid::to_ffi(solids.iter().copied());
 		let mut history: Vec<u64> = Default::default();
 		let result = ffi::builder_cells(&solid_vec, clauses, &mut history).map_err(|e| Error::Boolean(e.what().into()))?;
 
 		let colormap = {
 			let mut m = std::collections::HashMap::new();
 			for pair in history.chunks_exact(2) {
-				for s in solids {
+				for s in &solids {
 					if let Some(&c) = s.colormap.get(&pair[1]) {
 						m.entry(pair[0]).or_insert(c);
 						break;
