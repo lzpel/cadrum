@@ -1,6 +1,6 @@
 //! Build a chijin (hand drum from Amami Oshima) with colors, boolean ops, and SVG export.
 
-use cadrum::{Color, DVec3, Edge, Solid};
+use cadrum::{Boolean, Color, DVec3, Edge, Solid};
 use std::f64::consts::PI;
 
 /// Paint every face. A face colour outranks the solid colour, and boolean ops carry it
@@ -41,12 +41,9 @@ fn chijin() -> Result<Solid, cadrum::Error> {
 	let color = |i: usize| Color::from_hsv(i as f32 / N as f32, 1.0, 1.0);
 	let blocks: [Solid; N] = std::array::from_fn(|i| color_faces(block_proto.clone().rotate_y(-angle(i)), color(i)));
 	let holes: [Solid; N] = std::array::from_fn(|i| hole_proto.clone().rotate_y(-angle(i)));
-	// ── Assemble with boolean operations: union, subtract, union ─────────
-	let mut result: Solid = (&cylinder + &sheets[0] + &sheets[1]).build()?;
-	for i in 0..N {
-		result = (&result - &holes[i] + &blocks[i]).build()?;
-	}
-	Ok(result)
+	// ── Assemble with one boolean: union everything, then cut every hole ─
+	let chijin_without_blocks = (&cylinder + &sheets[0] + &sheets[1] - holes.iter().map(Boolean::from).reduce(|a, b| a + b).unwrap()).build()?;
+	(&chijin_without_blocks + blocks.iter().map(Boolean::from).reduce(|a, b| a + b).unwrap()).build()
 }
 
 fn main() -> Result<(), cadrum::Error> {
