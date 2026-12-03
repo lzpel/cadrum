@@ -5,7 +5,7 @@ use super::ffi::{RustReader, RustWriter};
 use crate::common::color::Color;
 use crate::common::error::Error;
 use crate::common::frame::Frame;
-use crate::traits::{SolidStruct, Transform};
+use crate::traits::{Scale, SolidStruct, Transform};
 use glam::DVec3;
 use std::io::Write;
 use std::sync::OnceLock;
@@ -627,9 +627,36 @@ impl SolidStruct for Solid {
 	}
 }
 
+// ==================== impl Scale for Solid ====================
+
+impl Scale for Solid {
+	// Unlike translate/rotate, these cannot use shape.Moved(): a TopLoc_Location with
+	// scale != 1 or a negative determinant is accepted by OCCT 8 but breaks downstream
+	// algorithms (bounding box, classification, fillet, shell, mesh winding). So
+	// BRepBuilderAPI_Transform rebuilds the topology and every id changes.
+	// See: https://dev.opencascade.org/content/how-scale-or-mirror-shape
+
+	fn scale(&self, center: DVec3, factor: f64) -> Self {
+		let inner = ffi::transform_scale(&self.inner, center.x, center.y, center.z, factor).unwrap_or_else(|e| panic!("Solid::scale: {}", e.what()));
+		let colormap = remap_colormap_by_order(&self.inner, &inner, &self.colormap);
+		// post_ids in the old `history` no longer exist, so it is dropped.
+		Solid::new(inner, colormap, Default::default())
+	}
+
+	fn mirror(&self, plane_origin: DVec3, plane_normal: DVec3) -> Self {
+		let inner = ffi::transform_mirror(&self.inner, plane_origin.x, plane_origin.y, plane_origin.z, plane_normal.x, plane_normal.y, plane_normal.z).unwrap_or_else(|e| panic!("Solid::mirror: {}", e.what()));
+		let colormap = remap_colormap_by_order(&self.inner, &inner, &self.colormap);
+		Solid::new(inner, colormap, Default::default())
+	}
+}
+
 // ==================== impl Transform for Solid ====================
 
 impl Transform for Solid {
+	fn shallow(&self) -> Self {
+		Solid::new(ffi::clone_solid_handle(&self.inner), self.colormap.clone(), self.history.clone())
+	}
+
 	fn translate(self, translation: DVec3) -> Self {
 		let inner = ffi::transform_translate(&self.inner, translation.x, translation.y, translation.z);
 		// translate/rotate use shape.Moved() — TShape is shared but Location
@@ -642,31 +669,6 @@ impl Transform for Solid {
 	fn rotate(self, axis_origin: DVec3, axis_direction: DVec3, angle: f64) -> Self {
 		let inner = ffi::transform_rotate(&self.inner, axis_origin.x, axis_origin.y, axis_origin.z, axis_direction.x, axis_direction.y, axis_direction.z, angle).unwrap_or_else(|e| panic!("Solid::rotate: {}", e.what()));
 		Solid::new(inner, self.colormap, self.history)
-	}
-
-	// scale/mirror consume self for API consistency, but internally clone the geometry.
-	// Unlike translate/rotate which use gp_Trsf + shape.Moved() (preserving TShape),
-	// scale/mirror cannot use Moved(): since OCCT Fix 0027457 (v7.6), TopLoc_Location
-	// rejects gp_Trsf with scale != 1 or negative determinant, because downstream
-	// algorithms (meshing, booleans) break on non-rigid transforms in locations.
-	// Therefore BRepBuilderAPI_Transform is required, which rebuilds topology.
-	// C++ impl: cpp/wrapper.cpp transform_scale() / transform_mirror()
-	// See: https://dev.opencascade.org/content/how-scale-or-mirror-shape
-	//      BRepBuilderAPI_Transform.cxx:48-49 (myUseModif branch)
-
-	fn scale(self, center: DVec3, factor: f64) -> Self {
-		let inner = ffi::transform_scale(&self.inner, center.x, center.y, center.z, factor).unwrap_or_else(|e| panic!("Solid::scale: {}", e.what()));
-		let colormap = remap_colormap_by_order(&self.inner, &inner, &self.colormap);
-		// scale/mirror rebuild topology via BRepBuilderAPI_Transform → post_ids
-		// in old `history` no longer exist. Drop history (caller must re-derive
-		// from a fresh boolean call).
-		Solid::new(inner, colormap, Default::default())
-	}
-
-	fn mirror(self, plane_origin: DVec3, plane_normal: DVec3) -> Self {
-		let inner = ffi::transform_mirror(&self.inner, plane_origin.x, plane_origin.y, plane_origin.z, plane_normal.x, plane_normal.y, plane_normal.z).unwrap_or_else(|e| panic!("Solid::mirror: {}", e.what()));
-		let colormap = remap_colormap_by_order(&self.inner, &inner, &self.colormap);
-		Solid::new(inner, colormap, Default::default())
 	}
 }
 

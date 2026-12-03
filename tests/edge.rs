@@ -106,3 +106,18 @@ fn is_loop_gap_at_precision_distance() {
 	let closed = [Edge::line(a, b).unwrap(), Edge::line(b, c).unwrap(), Edge::line(c, a).unwrap()];
 	assert!(Edge::is_loop(&closed));
 }
+
+// ==================== id across transforms ====================
+
+#[test]
+fn test_rigid_transforms_keep_edge_id() {
+	let edge = Edge::circle(2.0, DVec3::Z).unwrap();
+	let id = edge.id();
+	let placed = edge.shallow().translate(DVec3::new(10.0, 0.0, 0.0)).rotate_z(std::f64::consts::FRAC_PI_2);
+	assert_eq!(id, placed.id(), "shallow / translate / rotate share the geometry");
+	assert!((placed.start_point() - DVec3::new(0.0, 12.0, 0.0)).length() < 1e-9, "the instance is placed, got {:?}", placed.start_point());
+	assert!((edge.start_point() - DVec3::new(2.0, 0.0, 0.0)).length() < 1e-9, "the original stays put");
+	assert_ne!(id, edge.scale(DVec3::ZERO, 2.0).id(), "scale rebuilds the geometry");
+	assert_ne!(id, edge.mirror(DVec3::ZERO, DVec3::X).id(), "mirror rebuilds the geometry");
+	assert_ne!(id, edge.clone().id(), "Clone deep-copies");
+}

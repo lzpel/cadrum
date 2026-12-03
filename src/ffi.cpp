@@ -1323,7 +1323,7 @@ std::unique_ptr<TopoDS_Edge> deep_copy_edge(const TopoDS_Edge& edge) {
 }
 
 // Helper: apply a gp_Trsf to an edge via BRepBuilderAPI_Transform.
-// Used for all four edge transforms below.
+// Used for scale_edge / mirror_edge; translate/rotate keep the TShape via Moved().
 static std::unique_ptr<TopoDS_Edge> transform_edge_impl(
     const TopoDS_Edge& edge, const gp_Trsf& trsf)
 {
@@ -1336,7 +1336,7 @@ std::unique_ptr<TopoDS_Edge> translate_edge(
 {
     gp_Trsf trsf;
     trsf.SetTranslation(gp_Vec(tx, ty, tz));
-    return transform_edge_impl(edge, trsf);
+    return std::make_unique<TopoDS_Edge>(TopoDS::Edge(edge.Moved(TopLoc_Location(trsf))));
 }
 
 std::unique_ptr<TopoDS_Edge> rotate_edge(
@@ -1347,7 +1347,7 @@ std::unique_ptr<TopoDS_Edge> rotate_edge(
 {
     gp_Trsf trsf;
     trsf.SetRotation(gp_Ax1(gp_Pnt(ox, oy, oz), gp_Dir(dx, dy, dz)), angle);
-    return transform_edge_impl(edge, trsf);
+    return std::make_unique<TopoDS_Edge>(TopoDS::Edge(edge.Moved(TopLoc_Location(trsf))));
 }
 
 std::unique_ptr<TopoDS_Edge> scale_edge(

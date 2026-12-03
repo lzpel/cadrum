@@ -46,6 +46,9 @@ impl Edge {
 	pub fn bspline<'a>(points: impl IntoIterator<Item = &'a DVec3>, end: Boundary) -> Result<Edge, Error> {
 		<Self as EdgeStruct>::bspline(points, end)
 	}
+	pub fn shallow(&self) -> Edge {
+		<Self as Transform>::shallow(self)
+	}
 	pub fn translate(self, translation: DVec3) -> Edge {
 		<Self as Transform>::translate(self, translation)
 	}
@@ -61,12 +64,6 @@ impl Edge {
 	pub fn rotate_z(self, angle: f64) -> Edge {
 		<Self as Transform>::rotate_z(self, angle)
 	}
-	pub fn scale(self, center: DVec3, factor: f64) -> Edge {
-		<Self as Transform>::scale(self, center, factor)
-	}
-	pub fn mirror(self, plane_origin: DVec3, plane_normal: DVec3) -> Edge {
-		<Self as Transform>::mirror(self, plane_origin, plane_normal)
-	}
 	pub fn align_x(self, new_x: DVec3, y_hint: DVec3) -> Edge {
 		<Self as Transform>::align_x(self, new_x, y_hint)
 	}
@@ -75,6 +72,12 @@ impl Edge {
 	}
 	pub fn align_z(self, new_z: DVec3, x_hint: DVec3) -> Edge {
 		<Self as Transform>::align_z(self, new_z, x_hint)
+	}
+	pub fn scale(&self, center: DVec3, factor: f64) -> Edge {
+		<Self as Scale>::scale(self, center, factor)
+	}
+	pub fn mirror(&self, plane_origin: DVec3, plane_normal: DVec3) -> Edge {
+		<Self as Scale>::mirror(self, plane_origin, plane_normal)
 	}
 }
 impl Face {
@@ -210,6 +213,15 @@ impl Solid {
 	pub fn write_multiview_png<W: std::io::Write>(&self, writer: &mut W) -> Result<(), Error> {
 		<Self as SolidStruct>::write_multiview_png(self, writer)
 	}
+	pub fn scale(&self, center: DVec3, factor: f64) -> Solid {
+		<Self as Scale>::scale(self, center, factor)
+	}
+	pub fn mirror(&self, plane_origin: DVec3, plane_normal: DVec3) -> Solid {
+		<Self as Scale>::mirror(self, plane_origin, plane_normal)
+	}
+	pub fn shallow(&self) -> Solid {
+		<Self as Transform>::shallow(self)
+	}
 	pub fn translate(self, translation: DVec3) -> Solid {
 		<Self as Transform>::translate(self, translation)
 	}
@@ -224,12 +236,6 @@ impl Solid {
 	}
 	pub fn rotate_z(self, angle: f64) -> Solid {
 		<Self as Transform>::rotate_z(self, angle)
-	}
-	pub fn scale(self, center: DVec3, factor: f64) -> Solid {
-		<Self as Transform>::scale(self, center, factor)
-	}
-	pub fn mirror(self, plane_origin: DVec3, plane_normal: DVec3) -> Solid {
-		<Self as Transform>::mirror(self, plane_origin, plane_normal)
 	}
 	pub fn align_x(self, new_x: DVec3, y_hint: DVec3) -> Solid {
 		<Self as Transform>::align_x(self, new_x, y_hint)
