@@ -11,6 +11,7 @@ use crate::common::error::Error;
 use crate::traits::SolidStruct;
 use std::ops::{Add, Mul, Sub};
 
+#[derive(Clone)]
 pub struct Boolean<'a, S: SolidStruct> {
 	solids: Vec<&'a S>, // borrowed, so face ids match the caller's and the expression cannot outlive its operands
 	clauses: Vec<i64>,  // 0-terminated DNF
@@ -89,12 +90,6 @@ impl<'a, S: SolidStruct> Boolean<'a, S> {
 		}
 		let neg_b = Boolean { solids: b.solids, clauses: neg_b_clauses };
 		Self::dnf_intersect(a, neg_b)
-	}
-}
-
-impl<'a, S: SolidStruct> Clone for Boolean<'a, S> {
-	fn clone(&self) -> Self {
-		Boolean { solids: self.solids.clone(), clauses: self.clauses.clone() }
 	}
 }
 
