@@ -188,11 +188,8 @@ impl Solid {
 	pub fn bspline(u: usize, v: usize, u_periodic: bool, v_periodic: bool, point: impl Fn(usize, usize) -> DVec3) -> Result<Solid, Error> {
 		<Self as SolidStruct>::bspline(u, v, u_periodic, v_periodic, point)
 	}
-	pub fn boolean<'a>(solids: impl IntoIterator<Item = &'a Solid>, clauses: impl IntoIterator<Item = i64>) -> Boolean<Solid> {
-		<Self as SolidStruct>::boolean(solids, clauses)
-	}
-	pub fn boolean_build(b: &Boolean<Solid>) -> Result<Vec<Solid>, Error> {
-		<Self as SolidStruct>::boolean_build(b)
+	pub fn boolean_build<'a>(solids: impl IntoIterator<Item = &'a Solid>, clauses: &[i64]) -> Result<Vec<Solid>, Error> {
+		<Self as SolidStruct>::boolean_build(solids, clauses)
 	}
 	pub fn read_step<R: std::io::Read>(reader: &mut R) -> Result<Vec<Solid>, Error> {
 		<Self as SolidStruct>::read_step(reader)

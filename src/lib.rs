@@ -32,30 +32,26 @@ pub use glam::{DMat3, DMat4, DQuat, DVec2, DVec3};
 mod inherent;
 // ==================== Boolean Operations ====================
 macro_rules! impl_solid_boolean_ops {
-	($t:ty, $lhs:ty, $rhs:ty) => {
-		impl ::core::ops::Add<$rhs> for $lhs {
-			type Output = $crate::Boolean<$t>;
-			fn add(self, rhs: $rhs) -> $crate::Boolean<$t> {
-				$crate::Boolean::from(self) + rhs
+	($rhs:ty) => {
+		impl<'a> ::core::ops::Add<$rhs> for &'a Solid {
+			type Output = Boolean<'a, Solid>;
+			fn add(self, rhs: $rhs) -> Boolean<'a, Solid> {
+				Boolean::from(self) + rhs
 			}
 		}
-		impl ::core::ops::Sub<$rhs> for $lhs {
-			type Output = $crate::Boolean<$t>;
-			fn sub(self, rhs: $rhs) -> $crate::Boolean<$t> {
-				$crate::Boolean::from(self) - rhs
+		impl<'a> ::core::ops::Sub<$rhs> for &'a Solid {
+			type Output = Boolean<'a, Solid>;
+			fn sub(self, rhs: $rhs) -> Boolean<'a, Solid> {
+				Boolean::from(self) - rhs
 			}
 		}
-		impl ::core::ops::Mul<$rhs> for $lhs {
-			type Output = $crate::Boolean<$t>;
-			fn mul(self, rhs: $rhs) -> $crate::Boolean<$t> {
-				$crate::Boolean::from(self) * rhs
+		impl<'a> ::core::ops::Mul<$rhs> for &'a Solid {
+			type Output = Boolean<'a, Solid>;
+			fn mul(self, rhs: $rhs) -> Boolean<'a, Solid> {
+				Boolean::from(self) * rhs
 			}
 		}
 	};
 }
-impl_solid_boolean_ops!(Solid, Solid, Solid);
-impl_solid_boolean_ops!(Solid, Solid, &Solid);
-impl_solid_boolean_ops!(Solid, Solid, Boolean<Solid>);
-impl_solid_boolean_ops!(Solid, &Solid, Solid);
-impl_solid_boolean_ops!(Solid, &Solid, &Solid);
-impl_solid_boolean_ops!(Solid, &Solid, Boolean<Solid>);
+impl_solid_boolean_ops!(&'a Solid);
+impl_solid_boolean_ops!(Boolean<'a, Solid>);
