@@ -23,5 +23,6 @@
 - [Multiview](15_multiview.md)
 - [Chijin](100_chijin.md)
 - [Joint](101_joint.md)
+- [Instance](102_instance.md)
 
 <!--*SUMMARY_EXAMPLES*-->
