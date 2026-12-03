@@ -1,7 +1,7 @@
 use super::ffi;
 use crate::common::boundary::Boundary;
 use crate::common::error::Error;
-use crate::traits::{EdgeStruct, Transform};
+use crate::traits::{EdgeStruct, Scale, Transform};
 use glam::DVec3;
 
 /// An edge topology shape.
@@ -144,9 +144,13 @@ impl EdgeStruct for Edge {
 // 上の `impl EdgeStruct for Edge` に統合済み。エッジ列 (= wire) はイテレータ
 // 慣用句で扱い、専用トレイトは持たない。
 
-// `Transform` returns `Self`, and an affine transform of a valid edge only throws
+// `Transform` and `Scale` return `Self`, and an affine transform of a valid edge only throws
 // on a degenerate axis or plane — a caller bug, so it panics with OCCT's message.
 impl Transform for Edge {
+	fn shallow(&self) -> Self {
+		Edge { inner: ffi::clone_edge_handle(&self.inner) }
+	}
+
 	fn translate(self, t: DVec3) -> Self {
 		Edge { inner: ffi::translate_edge(&self.inner, t.x, t.y, t.z).unwrap_or_else(|e| panic!("Edge::translate: {}", e.what())) }
 	}
@@ -156,12 +160,12 @@ impl Transform for Edge {
 			inner: ffi::rotate_edge(&self.inner, axis_origin.x, axis_origin.y, axis_origin.z, axis_direction.x, axis_direction.y, axis_direction.z, angle).unwrap_or_else(|e| panic!("Edge::rotate: {}", e.what())),
 		}
 	}
-
-	fn scale(self, center: DVec3, factor: f64) -> Self {
+}
+impl Scale for Edge {
+	fn scale(&self, center: DVec3, factor: f64) -> Self {
 		Edge { inner: ffi::scale_edge(&self.inner, center.x, center.y, center.z, factor).unwrap_or_else(|e| panic!("Edge::scale: {}", e.what())) }
 	}
-
-	fn mirror(self, plane_origin: DVec3, plane_normal: DVec3) -> Self {
+	fn mirror(&self, plane_origin: DVec3, plane_normal: DVec3) -> Self {
 		Edge {
 			inner: ffi::mirror_edge(&self.inner, plane_origin.x, plane_origin.y, plane_origin.z, plane_normal.x, plane_normal.y, plane_normal.z).unwrap_or_else(|e| panic!("Edge::mirror: {}", e.what())),
 		}

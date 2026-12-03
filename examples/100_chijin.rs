@@ -26,7 +26,7 @@ fn chijin() -> Result<Solid, cadrum::Error> {
 	//   - Frame::Up(Y) でプロファイルの上方向を Y 固定 → 回転(revolve)と等価
 	let cross_section = Edge::polygon(&[DVec3::new(0.0, 5.0, 0.0), DVec3::new(15.0, 5.0, 0.0), DVec3::new(17.0, 3.0, 0.0), DVec3::new(15.0, 4.0, 0.0), DVec3::new(0.0, 4.0, 0.0)])?;
 	let sheet = color_faces(Solid::revolve(&cross_section, DVec3::ZERO, DVec3::Y, std::f64::consts::PI * 2.)?, "#fff");
-	let sheets = [sheet.clone().mirror(DVec3::ZERO, DVec3::Y), sheet];
+	let sheets = [sheet.mirror(DVec3::ZERO, DVec3::Y), sheet];
 
 	// ── Lacing blocks: 2x1x8, rotated 60° around Y, placed at z=15 ──────
 	let block_proto = Solid::cube(DVec3::ZERO, DVec3::new(2.0, 1.0, 8.0)).translate(DVec3::new(-1.0, -0.5, -4.0)).rotate_y(-60.0_f64.to_radians()).translate(DVec3::Z * 15.0);
