@@ -21,7 +21,7 @@ fn main() -> Result<(), cadrum::Error> {
 		base.clone().color("#e74c3c").mirror(DVec3::ZERO, DVec3::Z).translate(DVec3::X * 160.0),
 	];
 
-	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&solids, Default::default())?;
 	let scene = mesh.scene(Default::default());

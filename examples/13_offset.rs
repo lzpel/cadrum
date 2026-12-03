@@ -14,7 +14,7 @@ fn main() -> Result<(), cadrum::Error> {
 	let shrunk = part.offset(-3.0, part.iter_face())?.translate(DVec3::X * 50.0).color("#2ecc71");
 
 	let solids = [grown, part, shrunk];
-	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&solids, Default::default())?;
 	let scene = mesh.scene(Default::default());

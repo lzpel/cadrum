@@ -14,7 +14,7 @@ use std::f64::consts::TAU;
 fn write_outputs(solids: &[Solid], name: &str) {
 	std::fs::create_dir_all("out").unwrap();
 	let mut f = std::fs::File::create(format!("out/{name}.step")).unwrap();
-	cadrum::Solid::write_step(solids, &mut f).expect("step write");
+	cadrum::Solid::write_step(solids, &mut f, Default::default()).expect("step write");
 	let mut f = std::fs::File::create(format!("out/{name}.stl")).unwrap();
 	cadrum::Solid::mesh(solids, cadrum::Tessellation { deflection_linear: 0.1, relative_linear: false, ..Default::default() }).and_then(|m| m.write_stl(&mut f)).expect("stl write");
 	let mut f = std::fs::File::create(format!("out/{name}.svg")).unwrap();

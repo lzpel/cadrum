@@ -76,7 +76,7 @@ fn main() -> Result<(), Error> {
 
 	let result = [frustum, morph, tilted, wing];
 
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(Default::default());

@@ -422,6 +422,7 @@ bool face_project_point(const TopoDS_Face& face,
 // Reads a STEP file from `reader` and returns the solids
 std::unique_ptr<std::vector<TopoDS_Solid>> read_step_color_stream(
     RustReader&          reader,
+    uint8_t              unit,
     rust::Vec<uint64_t>& out_ids,
     rust::Vec<float>&    out_rgb);
 
@@ -431,6 +432,8 @@ void write_step_color_stream(
     const std::vector<TopoDS_Solid>& solids,
     rust::Slice<const uint64_t>      ids,
     rust::Slice<const float>         rgb,
+    uint8_t                          assembly,
+    uint8_t                          unit,
     RustWriter&                      writer);
 
 } // namespace cadrum

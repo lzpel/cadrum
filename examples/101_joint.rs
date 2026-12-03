@@ -18,7 +18,7 @@ fn main() -> Result<(), Error> {
 	let negative: Solid = parts.iter().map(|p| &p[2]).map(Boolean::from).reduce(|a, b| a + b).unwrap().build()?;
 	let result = [(&positive - &negative).build()?];
 
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(cadrum::SceneOption { shading: true, ..Default::default() });
