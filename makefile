@@ -8,7 +8,7 @@ big: # list top 20 largest blobs in git history (bytes, path) — includes delet
 update: generate # regenerate codegen/README/markdown from examples, then build docs/out
 	cargo install --root out mdbook --version 0.4.50
 	cargo fmt
-	cargo run --example codegen -- src/traits.rs src/lib.rs
+	cargo run --example codegen -- src/traits.rs src/lib.rs src/generated.rs
 	cargo run --example markdown -- docs/SUMMARY.md ./README.md
 	./out/bin/mdbook build docs
 publish-ready: # guard: HEAD must be on main and match remote main's tip

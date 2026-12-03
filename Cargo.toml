@@ -42,3 +42,5 @@ flate2 = { version = "1", optional = true }
 cc = "1"
 
 [dev-dependencies]
+ast-grep-core = "0.51.3"
+ast-grep-language = { version = "0.51.3", default-features = false, features = ["tree-sitter-rust", "tree-sitter-cpp"] }
