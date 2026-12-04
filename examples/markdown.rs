@@ -182,9 +182,8 @@ fn update_summary(summary_path: &Path, entries: &[Entry], outputs: &[Output]) {
 
 /// Render README asset markdown for an entry: Output links + preview images.
 fn render_assets(entry: &Entry, outputs: &[Output]) -> String {
-	let stem = entry.stem();
-	let links: Vec<String> = ["png", "step", "glb", "brep", "stl", "svg"].iter().filter_map(|ext| find_output(outputs, stem, ext).map(|v| format!("[{}]({})", format!("{}.{}", stem, ext), link_output(&v)))).collect();
-	let previews = ["svg", "png"].iter().find_map(|ext| find_output(outputs, stem, ext).map(|out| format!("<img src='{}' alt='{}' width='360'/>", link_output(&out), stem)));
+	let links: Vec<String> = ["png", "step", "glb", "brep", "stl", "svg"].iter().flat_map(|ext| outputs.iter().filter(|(p, _)| p.extension().is_some_and(|v| v == *ext) && p.to_string_lossy().starts_with(entry.stem()))).map(|out| format!("[{}]({})", out.0.display(), link_output(out))).collect();
+	let previews = ["svg", "png"].iter().find_map(|ext| find_output(outputs, entry.stem(), ext).map(|out| format!("<img src='{}' alt='{}' width='360'/>", link_output(&out), entry.stem())));
 	format!("Output: {}\n\n{}", links.join(" | "), previews.unwrap_or_default())
 }
 
