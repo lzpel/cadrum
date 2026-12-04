@@ -378,27 +378,26 @@ cargo run --example 05_extrude
 
 use cadrum::{Boundary, DVec3, Edge, Error, Solid};
 
-/// Circle extruded at a steep angle → oblique cylinder.
+// Circle extruded at a steep angle → oblique cylinder.
 fn build_oblique_cylinder() -> Result<Solid, Error> {
 	let profile = [Edge::circle(3.0, DVec3::Z)?];
 	Solid::extrude(&profile, DVec3::new(-4.0, -6.0, 8.0))
 }
 
-/// L-shaped polygon → L-beam.
+// L-shaped polygon → L-beam.
 fn build_l_beam() -> Result<Solid, Error> {
 	let profile = Edge::polygon(&[DVec3::new(0.0, 0.0, 0.0), DVec3::new(4.0, 0.0, 0.0), DVec3::new(4.0, 1.0, 0.0), DVec3::new(1.0, 1.0, 0.0), DVec3::new(1.0, 3.0, 0.0), DVec3::new(0.0, 3.0, 0.0)])?;
 	Solid::extrude(&profile, DVec3::Z * 12.0)
 }
 
-/// Square plate with a round bore: `Edge::loops` splits the profile, the first
-/// loop bounds the solid and the second becomes the hole.
+// Square plate with a round bore: `Edge::loops` splits the profile into the outer loop and the hole.
 fn build_plate_with_bore() -> Result<Solid, Error> {
 	let outer = Edge::polygon(&[DVec3::new(-4.0, -3.0, 0.0), DVec3::new(4.0, -3.0, 0.0), DVec3::new(4.0, 3.0, 0.0), DVec3::new(-4.0, 3.0, 0.0)])?;
 	let bore = Edge::circle(1.5, DVec3::Z)?;
 	Solid::extrude(&[outer, vec![bore]].concat(), DVec3::Z * 2.0)
 }
 
-/// Heart-shaped BSpline profile extruded along Z.
+// Heart-shaped BSpline profile extruded along Z.
 fn build_heart() -> Result<Solid, Error> {
 	let profile = [Edge::bspline(
 		&[
@@ -458,29 +457,29 @@ cargo run --example 06_revolve
 use cadrum::{DVec3, Edge, Error, Solid};
 use std::f64::consts::TAU;
 
-/// Rectangle `x ∈ [x0, x1]`, `z ∈ [z0, z1]` in the XZ plane, the plane that contains the Z axis.
+// Rectangle `x ∈ [x0, x1]`, `z ∈ [z0, z1]` in the XZ plane, the plane that contains the Z axis.
 fn rect(x0: f64, x1: f64, z0: f64, z1: f64) -> Result<Vec<Edge>, Error> {
 	Edge::polygon(&[DVec3::new(x0, 0.0, z0), DVec3::new(x1, 0.0, z0), DVec3::new(x1, 0.0, z1), DVec3::new(x0, 0.0, z1)])
 }
 
-/// Full turn → pipe (simplest revolve).
+// Full turn → pipe (simplest revolve).
 fn build_pipe() -> Result<Solid, Error> {
 	Solid::revolve(&rect(3.0, 5.0, 0.0, 4.0)?, DVec3::ZERO, DVec3::Z, TAU)
 }
 
-/// Half disc about its diameter → sphere. The straight edge lies on the axis.
+// Half disc about its diameter → sphere. The straight edge lies on the axis.
 fn build_sphere() -> Result<Solid, Error> {
 	let r = 3.0;
 	let profile = [Edge::arc_3pts(DVec3::new(0.0, 0.0, -r), DVec3::new(r, 0.0, 0.0), DVec3::new(0.0, 0.0, r))?, Edge::line(DVec3::new(0.0, 0.0, r), DVec3::new(0.0, 0.0, -r))?];
 	Solid::revolve(&profile, DVec3::ZERO, DVec3::Z, TAU)
 }
 
-/// Three quarters of a turn → open ring segment.
+// Three quarters of a turn → open ring segment.
 fn build_partial() -> Result<Solid, Error> {
 	Solid::revolve(&rect(3.0, 5.0, 0.0, 4.0)?, DVec3::ZERO, DVec3::Z, TAU * 0.75)
 }
 
-/// Rectangle with a circular hole: the hole sweeps into a toroidal channel inside the ring.
+// Rectangle with a circular hole: the hole sweeps into a toroidal channel inside the ring.
 fn build_channel() -> Result<Solid, Error> {
 	let hole = Edge::circle(1.0, DVec3::Y)?.translate(DVec3::new(4.0, 0.0, 2.0));
 	Solid::revolve(&[rect(2.0, 6.0, 0.0, 4.0)?, vec![hole]].concat(), DVec3::ZERO, DVec3::Z, -TAU * 0.6)
@@ -524,14 +523,14 @@ cargo run --example 07_loft
 
 use cadrum::{Boundary, DVec2, DVec3, Edge, Error, Solid};
 
-/// Two circles → frustum (minimal loft example).
+// Two circles → frustum (minimal loft example).
 fn build_frustum() -> Result<Solid, Error> {
 	let lower = [Edge::circle(3.0, DVec3::Z)?];
 	let upper = [Edge::circle(1.5, DVec3::Z)?.translate(DVec3::Z * 8.0)];
 	Ok(Solid::loft(&[lower, upper], false)?.color("#cd853f"))
 }
 
-/// Square polygon → circle (2-section morph loft).
+// Square polygon → circle (2-section morph loft).
 fn build_morph() -> Result<Solid, Error> {
 	let r = 2.5;
 	let square = Edge::polygon(&[DVec3::new(-r, -r, 0.0), DVec3::new(r, -r, 0.0), DVec3::new(r, r, 0.0), DVec3::new(-r, r, 0.0)])?;
@@ -540,7 +539,7 @@ fn build_morph() -> Result<Solid, Error> {
 	Ok(Solid::loft([square.as_slice(), std::slice::from_ref(&circle)], false)?.color("#808000"))
 }
 
-/// Three non-parallel circular sections → twisted loft.
+// Three non-parallel circular sections → twisted loft.
 fn build_tilted() -> Result<Solid, Error> {
 	let bottom = [Edge::circle(2.5, DVec3::Z)?];
 	let mid = [Edge::circle(2.0, DVec3::new(0.3, 0.0, 1.0).normalize())?.translate(DVec3::X + DVec3::Z * 5.0)];
@@ -549,10 +548,7 @@ fn build_tilted() -> Result<Solid, Error> {
 	Ok(Solid::loft(&[bottom, mid, top], false)?.color("#4682b4"))
 }
 
-/// NACA0012-like airfoil section points (unit chord, 2D: x = chord, y = thickness).
-/// Cosine spacing walks TE → upper → LE → lower → TE, returning a closed loop
-/// with the TE point duplicated at the end (a closed section with a sharp TE,
-/// interpolated as a NotAKnot open curve).
+// NACA0012-like airfoil section (unit chord): cosine spacing walks TE → upper → LE → lower → TE, a closed loop with a sharp TE.
 fn naca_points(n: usize) -> Vec<DVec2> {
 	let half = |x: f64| 5.0 * 0.12 * (0.2969 * x.sqrt() - 0.1260 * x - 0.3516 * x * x + 0.2843 * x.powi(3) - 0.1036 * x.powi(4));
 	let upper: Vec<DVec2> = (0..=n)
@@ -570,7 +566,7 @@ fn naca_points(n: usize) -> Vec<DVec2> {
 	[upper, lower].concat()
 }
 
-/// Three NACA sections → tapered wing, lofted with `ruled=true` (straight panels).
+// Three NACA sections → tapered wing, lofted with `ruled=true` (straight panels).
 fn build_wing(scale: f64) -> Result<Solid, Error> {
 	let stations = [(1.0, 0.0), (0.6, 1.0), (0.5, 2.0)];
 	let sections: Vec<[Edge; 1]> = stations
@@ -666,9 +662,7 @@ fn build_m2_screw() -> Result<Solid, Error> {
 	// Sweep along the helix. Up(+Z) ≡ Torsion for a helix and yields a correct thread.
 	let thread = Solid::sweep(&profile, &[helix], Frame::Up(DVec3::Z))?;
 
-	// Reconstruct the ISO 68-1 basic profile (trapezoid) from the sharp triangle:
-	//   union(shaft) fills the bottom H/4 → P/4-wide flat at the root
-	//   intersect(crest) trims the top H/8 → P/8-wide flat at the crest
+	// Reconstruct the ISO 68-1 basic profile from the sharp triangle: union(shaft) flattens the root (P/4 wide), intersect(crest) the crest (P/8 wide).
 	let shaft = Solid::cylinder(r - r_delta * 6.0 / 8.0, DVec3::Z * h_thread);
 	let crest = Solid::cylinder(r - r_delta / 8.0, DVec3::Z * h_thread);
 	let thread_shaft: Solid = ((&thread + &shaft) * &crest).build()?;
@@ -700,12 +694,9 @@ fn build_u_pipe() -> Result<Solid, Error> {
 	let bend = Edge::arc_3pts(b, arc_mid, c)?;
 	let down_leg = Edge::line(c, d)?;
 
-	// Circular profile in XY (normal +Z) translated to the spine start `a`.
-	// Spine tangent at `a` is +Z, so the XY-plane circle is already aligned.
+	// Circular profile in XY at the spine start `a`, where the spine tangent is +Z.
 	let profile = Edge::circle(pipe_radius, DVec3::Z)?.translate(a);
 
-	// Up(+Y) fixes the binormal to the path-plane normal, avoiding Frenet
-	// degeneracy on the straight segments.
 	let pipe = Solid::sweep(&[profile], &[up_leg, bend, down_leg], Frame::Torsion)?;
 	Ok(pipe.translate(DVec3::X * 6.0).color("blue"))
 }
@@ -785,10 +776,7 @@ fn halved_shelled_torus(thickness: f64) -> Result<Solid, Error> {
 	let torus = Solid::torus(6.0, 2.0, DVec3::Y);
 	// Bisect with Y=0 half-space (normal +Y): keep the +Y half of the ring — always 1 solid.
 	let cutter = Solid::half_space(DVec3::ZERO, -DVec3::Z);
-	// `iter_history()` yields [post_id, src_id] pairs for every result face.
-	// Filter to those whose src_id is one of the cutter's faces, then collect
-	// their post_ids — these are the planar cut faces in the result that we
-	// want to use as shell openings.
+	// Result faces whose `iter_history()` source is a cutter face are the planar cut faces, used as shell openings.
 	let cutter_face_ids: std::collections::HashSet<u64> = cutter.iter_face().map(|f| f.id()).collect();
 	let half: Solid = (&torus * &cutter).build()?;
 	let from_cutter: std::collections::HashSet<u64> = half.iter_history().filter_map(|[post, src]| cutter_face_ids.contains(&src).then_some(post)).collect();
@@ -802,8 +790,7 @@ fn main() -> Result<(), Error> {
 
 	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
-	// Isometric view from (1, 1, 2) with shading so the cavity depth reads
-	// naturally.
+	// Isometric view from (1, 1, 2), shaded so the cavity depth reads.
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(cadrum::SceneOption { view: DVec3::new(1.0, 1.0, 2.0), shading: true, ..Default::default() });
 	scene.write_svg(&mut std::fs::File::create(format!("{example_name}.svg")).unwrap())?;
@@ -830,14 +817,7 @@ cargo run --example 10_bspline
 ```
 
 ```rust,no_run
-// 2 field-period stellarator-like torus.
-// `Solid::bspline` is fed a 2D control-point grid to build a periodic B-spline solid.
-// Every variation below is invariant under phi → phi+π (or shifts by a multiple
-// of 2π), so the resulting shape has 180° rotational symmetry around the Z axis:
-//   a(phi)       = 1.8 + 0.6 * sin(2φ)      radial semi-axis
-//   b(phi)       = 1.0 + 0.4 * cos(2φ)      Z semi-axis
-//   psi(phi)     = 2 * phi                  cross-section twist (2 turns per loop)
-//   z_shift(phi) = 1.0 * sin(2φ)            vertical undulation
+// 2 field-period stellarator-like torus: every variation in `point` is invariant under phi → phi+π, giving 180° rotational symmetry around Z.
 use cadrum::{DQuat, DVec3, Solid};
 use std::f64::consts::TAU;
 const M: usize = 48; // toroidal (U) — must be even for 180° symmetry
@@ -1075,7 +1055,7 @@ cargo run --example 14_sew
 use cadrum::{DVec3, Edge, Error, Face, SceneOption, Solid, Surface, SurfaceKind};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_8};
 
-/// Regular tetrahedron on every other corner of `[-a, a]³`, its faces sharing the six lines between them.
+// Regular tetrahedron on every other corner of `[-a, a]³`, its faces sharing the six lines between them.
 fn sew_tetrahedron(a: f64) -> Result<Solid, Error> {
 	let cube: [DVec3; 8] = std::array::from_fn(|i| DVec3::new(if i & 1 != 0 { a } else { -a }, if i & 2 != 0 { a } else { -a }, if i & 4 != 0 { a } else { -a }));
 	let pairs = [(0, 3), (0, 6), (0, 5), (3, 6), (3, 5), (6, 5)];
@@ -1090,7 +1070,7 @@ fn sew_tetrahedron(a: f64) -> Result<Solid, Error> {
 	Solid::sew(&faces, 1e-6)
 }
 
-/// Sphere of radius `r` drilled through along Z, leaving a ring of height `h`.
+// Sphere of radius `r` drilled through along Z, leaving a ring of height `h`.
 fn sew_napkin_ring() -> Result<Solid, Error> {
 	let (r, h) = (3.0_f64, 4.0);
 	let rho = (r * r - h * h / 4.0).sqrt();
@@ -1101,7 +1081,7 @@ fn sew_napkin_ring() -> Result<Solid, Error> {
 	Solid::sew([&band, &hole], 1e-6)
 }
 
-/// Upside-down cone of height `h` from the apex at the origin, with a scoop whose center hangs `d` below the rim.
+// Upside-down cone of height `h` from the apex at the origin, with a scoop whose center hangs `d` below the rim.
 fn sew_ice_cream_cone() -> Result<Solid, Error> {
 	let (h, phi, d) = (6.0_f64, FRAC_PI_8, 1.5_f64);
 	let rim = h * phi.tan();
@@ -1150,7 +1130,7 @@ const PITCH: f64 = 0.16;
 const DIE_TOP: f64 = 0.45;
 const LEAD_TOP: f64 = 0.15;
 
-/// One gold wire on the +X side: a ball on the die pad, a loop, and a stitch on the lead.
+// One gold wire on the +X side: a ball on the die pad, a loop, and a stitch on the lead.
 fn wire() -> Result<Solid, Error> {
 	let radius = 0.03;
 	let ball = DVec3::new(2.85, 0.0, DIE_TOP + 0.02);
@@ -1175,9 +1155,7 @@ fn main() -> Result<(), Error> {
 	let pad = Solid::cube(DVec3::new(2.78, -0.065, DIE_TOP), DVec3::new(2.92, 0.065, DIE_TOP + 0.005)).color("#c0c0c0");
 	let wire = wire()?;
 
-	// ── Instances: slide along the side, then turn to each of the four sides ─
-	// `shallow` shares the geometry and translate/rotate keep it shared, so every
-	// placement costs one transform instead of a copy of the body.
+	// ── Instances: `shallow` shares the geometry and translate/rotate keep it shared, so a placement costs one transform ─
 	let placements: Vec<(f64, f64)> = (0..4).flat_map(|side| (0..PER_SIDE).map(move |i| ((i as f64 - (PER_SIDE - 1) as f64 / 2.0) * PITCH, side as f64 * FRAC_PI_2))).collect();
 	let place = |proto: &Solid| -> Vec<Solid> { placements.iter().map(|&(offset, angle)| proto.shallow().translate(DVec3::Y * offset).rotate_z(angle)).collect() };
 
@@ -1227,8 +1205,7 @@ fn main() -> Result<(), cadrum::Error> {
 
 	let block = Solid::cube(DVec3::ZERO, DVec3::new(40.0, 30.0, 20.0)).translate(-DVec3::new(20.0, 15.0, 10.0));
 	let hole = Solid::cylinder(5.0, DVec3::Z * 30.0).translate(-DVec3::Z * 15.0);
-	// Axis-orientation check: carve only the +X+Y+Z corner with a sphere.
-	// Which corner the notch appears in on each panel uniquely confirms the gnomon's direction.
+	// Carve only the +X+Y+Z corner: the notch's corner in each panel confirms the gnomon's direction.
 	let corner_cut = Solid::sphere(10.0).translate(DVec3::new(20.0, 15.0, 10.0));
 	let part: Solid = (&block - &hole - &corner_cut).build()?;
 
