@@ -3,6 +3,8 @@ generate: # prepare for deploy
 	find . -maxdepth 1 -name .gitignore | xargs -IX sed '/^#\s*EOF_DOCKERIGNORE.*/q' X > .dockerignore
 test: # test all
 	cargo test
+lint: # report comments that span lines, repeat the code, or put /// on a non-public item (AGENTS.md)
+	cargo run --example lint -- build.rs src/*.rs src/*/*.rs examples/*.rs tests/*.rs
 big: # list top 20 largest blobs in git history (bytes, path) — includes deleted files; use to find repo-bloating commits
 	git rev-list --objects --all | git cat-file --batch-check='%(objecttype) %(objectname) %(objectsize) %(rest)' | awk '/^blob/ {size=$$3; $$1=$$2=$$3=""; sub(/^ +/, ""); printf "%12d  %s\n", size, $$0}' | sort -n
 update: generate # regenerate codegen/README/markdown from examples, then build docs/out
