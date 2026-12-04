@@ -1,5 +1,23 @@
 Format: ^(### \d+\.\d+\.\d+)|(- #\d+ .*)$
 
+### 0.9.3
+
+- #360 Link every output of an example and regenerate README for the renumbered examples
+- #359 Renumber instance example to 15 and multiview to 16
+- #357 Add 102_instance example: a wire-bonded IC package built from shallow instances
+- #356 Assemble the chijin example with a single boolean
+- #355 Give all four OS icons an explicit 32x32 size
+- #354 Add Step options to read_step/write_step: assembly mode and length unit
+- #353 Breaking: Add Transform::shallow and split scale/mirror into a Scale trait
+- #352 Breaking: Make Boolean borrow its operands instead of holding shallow copies
+- #351 Infer codegen forwarders from structs and impls; rename generated.rs to inherent.rs
+- #348 Rewrite codegen on ast-grep and emit src/generated.rs
+- #347 Inline occt::io into solid.rs
+- #346 Move Boundary, Frame and Tessellation into common and rename wasi_stub_anchor
+- #345 Normalize wasm and windows icons to viewBox 0 0 32 32
+- #344 Bump OCCT to 8.0.2 and reset the prebuilt revision to rev0
+- #342 Return BADF from the wasm fd_write stub so OCCT's stdout writes cannot hang
+
 ### 0.9.2
 
 - #341 Name MSVC prebuilt with _MD/_MT to keep three dash-separated fields
