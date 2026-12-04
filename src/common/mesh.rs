@@ -96,8 +96,7 @@ impl Mesh {
 			let v0 = self.vertices[i0];
 			let v1 = self.vertices[i1];
 			let v2 = self.vertices[i2];
-			// STL stores the facet normal, so this is the triangle's geometric
-			// normal — not the per-vertex surface normal in `self.normals`.
+			// STL stores the triangle's geometric normal, not the per-vertex surface normal in `self.normals`.
 			let n = tri_normal(self, ti).normalize_or_zero();
 			// Normal (3 x f32 LE)
 			for c in [n.x, n.y, n.z] {
@@ -138,10 +137,7 @@ impl Mesh {
 		#[allow(unused_mut)]
 		let mut materials: Vec<String> = Vec::new();
 
-		// ---- Triangle primitives (shared POSITION + NORMAL accessors) ----
-		// Vertices are never shared across B-rep faces, so `normals` is index-parallel
-		// with `vertices` and one NORMAL accessor is valid for every group — the same
-		// reason POSITION can be shared.
+		// Triangle primitives share one POSITION and one NORMAL accessor: vertices are never shared across B-rep faces, so `normals` is index-parallel with `vertices`.
 		let tri_groups = self.gltf_triangle_groups(&mut materials);
 		if !tri_groups.is_empty() && !self.vertices.is_empty() && !self.normals.is_empty() {
 			let pos_acc = push_accessor_vec3(&mut buffer_views, &mut accessors, &mut bin, self.vertices.iter().map(|v| [v.x as f32, v.y as f32, v.z as f32]));
@@ -216,13 +212,7 @@ impl Mesh {
 		Ok(())
 	}
 
-	/// Group triangle indices by face color, appending one lit metallic-roughness
-	/// material per distinct color to `materials`. Returns `(index_buffer,
-	/// Some(material_index))` per group. Faces without a color use a default
-	/// gray material.
-	///
-	/// `metallicFactor: 0` + `roughnessFactor: 1` is pure Lambertian diffuse, the
-	/// same shading model `Scene2D` uses for SVG / PNG.
+	// Group triangle indices by face color, appending one Lambertian material (`metallicFactor: 0`, `roughnessFactor: 1`, as `Scene2D` shades) per distinct color to `materials`; uncolored faces get a default gray.
 	fn gltf_triangle_groups(&self, materials: &mut Vec<String>) -> Vec<(Vec<u32>, Option<usize>)> {
 		const DEFAULT: [f32; 3] = [0.8667, 0.8667, 0.8667]; // 0xdd, matches scene fallback
 		let tri_count = self.indices.len() / 3;
@@ -248,9 +238,7 @@ impl Mesh {
 			.collect()
 	}
 
-	/// Expand the NaN-separated `edges` into a flat LINES position list plus a
-	/// segment index buffer (consecutive `(i, i+1)` pairs within each polyline;
-	/// NaN separators break the chain).
+	// Expand the NaN-separated `edges` into a flat LINES position list plus a segment index buffer of consecutive `(i, i+1)` pairs.
 	fn gltf_edge_buffers(&self) -> (Vec<[f32; 3]>, Vec<u32>) {
 		let mut pos: Vec<[f32; 3]> = Vec::new();
 		let mut idx: Vec<u32> = Vec::new();
@@ -284,14 +272,11 @@ impl Mesh {
 
 		let (triangles, color) = project_and_sort_triangles(self, dir, u, v, shading);
 
-		// `self.edges` holds topological edges for glTF export only; the 2D
-		// scene derives its own view-dependent silhouette set.
+		// `self.edges` holds topological edges for glTF only; the 2D scene derives its own view-dependent silhouettes.
 		let silhouette_edges = detect_silhouette_edges(self, dir);
 		let all_edges: Vec<&Vec<DVec3>> = silhouette_edges.iter().collect();
 
-		// Even when hidden lines are not rendered, we still need to drop
-		// occluded segments from the visible set — so always classify, then
-		// throw away the hidden output when disabled.
+		// Always classify, so occluded segments leave the visible set even when hidden lines are not drawn.
 		let occlusion_tris = build_occlusion_data(self, dir, u, v);
 		let (edges_visible, hidden) = classify_edges(&all_edges, &occlusion_tris, dir, u, v);
 		let edges_hidden = if hidden_edges { hidden } else { Vec::new() };
@@ -302,8 +287,7 @@ impl Mesh {
 
 // ==================== glTF writer helpers ====================
 
-/// Append `data` to the BIN buffer (4-byte aligned) and register a bufferView
-/// over it. Returns the new bufferView index.
+// Append `data` to the BIN buffer (4-byte aligned) and return the index of a new bufferView over it.
 fn push_buffer_view(views: &mut Vec<String>, bin: &mut Vec<u8>, data: &[u8], target: u32) -> usize {
 	while bin.len() % 4 != 0 {
 		bin.push(0);
@@ -315,9 +299,7 @@ fn push_buffer_view(views: &mut Vec<String>, bin: &mut Vec<u8>, data: &[u8], tar
 	idx
 }
 
-/// Append a VEC3 float buffer (POSITION or NORMAL) to BIN and register the accessor
-/// over it, computing min/max in the same pass. Returns the accessor index.
-/// glTF requires min/max on POSITION and permits it elsewhere, so one emitter serves both.
+// Append a VEC3 float buffer (POSITION or NORMAL) to BIN and return the index of its accessor, with min/max computed in the same pass.
 fn push_accessor_vec3(views: &mut Vec<String>, accs: &mut Vec<String>, bin: &mut Vec<u8>, points: impl ExactSizeIterator<Item = [f32; 3]>) -> usize {
 	let n = points.len();
 	let mut bytes = Vec::with_capacity(n * 12);
@@ -337,12 +319,7 @@ fn push_accessor_vec3(views: &mut Vec<String>, accs: &mut Vec<String>, bin: &mut
 	idx
 }
 
-/// Append an index buffer to BIN and register a SCALAR accessor over it. Uses
-/// `UNSIGNED_SHORT` (componentType 5123, 2 bytes/index) when the referenced vertex
-/// count fits in u16 (`<= 65535`), else `UNSIGNED_INT` (5125, 4 bytes). Halving the
-/// index width shrinks the BIN chunk for the common small-mesh case (every cadrum
-/// example qualifies). `push_buffer_view` 4-byte-aligns the start, which also
-/// satisfies the 2-byte alignment `UNSIGNED_SHORT` requires.
+// Append an index buffer to BIN and return the index of its SCALAR accessor: `UNSIGNED_SHORT` when the vertex count fits in u16, else `UNSIGNED_INT`.
 fn push_accessor_index(views: &mut Vec<String>, accs: &mut Vec<String>, bin: &mut Vec<u8>, indices: &[u32], vertex_count: usize) -> usize {
 	let (bytes, component_type) = if vertex_count <= u16::MAX as usize {
 		let mut b = Vec::with_capacity(indices.len() * 2);
@@ -365,11 +342,7 @@ fn push_accessor_index(views: &mut Vec<String>, accs: &mut Vec<String>, bin: &mu
 
 // ==================== Scene pipeline internals ====================
 
-/// Per-triangle face normal from the cross product of its two edges.
-/// Not normalized — callers that need a unit vector should normalize.
-/// Sign convention matches the STL writer at `Mesh::write_stl`: outward-
-/// pointing for face-orientation-consistent winding (which OCCT meshing
-/// produces).
+// Per-triangle face normal, not normalized; outward for the consistent winding OCCT meshing produces.
 fn tri_normal(mesh: &Mesh, ti: usize) -> DVec3 {
 	let i0 = mesh.indices[ti * 3];
 	let i1 = mesh.indices[ti * 3 + 1];
@@ -377,25 +350,13 @@ fn tri_normal(mesh: &Mesh, ti: usize) -> DVec3 {
 	(mesh.vertices[i1] - mesh.vertices[i0]).cross(mesh.vertices[i2] - mesh.vertices[i0])
 }
 
-/// Projected front-facing triangle for occlusion testing.
+// Projected front-facing triangle for occlusion testing.
 struct OcclusionTri {
 	pts: [DVec2; 3],
 	depths: [f64; 3],
 }
 
-/// Build an orthonormal camera frame `(u, v, dir)` from user-supplied
-/// `view` and `up`:
-///
-/// - `dir` = normalized `view` (points from the scene toward the camera)
-/// - `v`   = `up` Gram-Schmidt-orthogonalized against `dir` and normalized
-///           (the "up" axis on the output SVG)
-/// - `u`   = `v × dir` (the "right" axis on the output SVG; right-handed)
-///
-/// Panics with a descriptive `expect` message when any input is degenerate
-/// (`view` zero, `up` zero, or `up` parallel to `view`) — consistent with
-/// `Transform::align_x` / `align_y` / `align_z` which also treat degenerate
-/// geometric inputs as programmer errors rather than recoverable runtime
-/// conditions.
+// Build an orthonormal camera frame `(u, v, dir)`: `dir` = normalized `view`, `v` = `up` orthogonalized against `dir`, `u` = `v × dir`. Panics on a degenerate input, a programmer error as in `Transform::align_x`.
 fn projection_basis(view: DVec3, up: DVec3) -> (DVec3, DVec3, DVec3) {
 	let dir = view.try_normalize().expect("write_svg: view is zero");
 	let v = (up - dir * up.dot(dir)).try_normalize().expect("write_svg: up is zero or parallel to view");
@@ -403,8 +364,7 @@ fn projection_basis(view: DVec3, up: DVec3) -> (DVec3, DVec3, DVec3) {
 	(u, v, dir)
 }
 
-/// Project all front-facing triangles to 2D, compute per-triangle shaded
-/// color, and return both vectors sorted back-to-front by centroid depth.
+// Project all front-facing triangles to 2D with their shaded colors, sorted back-to-front by centroid depth.
 fn project_and_sort_triangles(mesh: &Mesh, dir: DVec3, u: DVec3, v: DVec3, shading: bool) -> (Vec<[DVec2; 3]>, Vec<[u8; 3]>) {
 	let tri_count = mesh.indices.len() / 3;
 	// Build with depth so we can sort, then strip it.
@@ -430,12 +390,7 @@ fn project_and_sort_triangles(mesh: &Mesh, dir: DVec3, u: DVec3, v: DVec3, shadi
 
 		let depth = (v0.dot(dir) + v1.dot(dir) + v2.dot(dir)) / 3.0;
 
-		// Lambertian shading with head-on light (light direction == view direction).
-		// Front-facing triangles get `normal · dir ∈ (0, 1]`; normalize to handle
-		// the face normal's non-unit length. Shade maps [0, 1] → [0.5, 1.0]
-		// so glancing faces darken to half-intensity (not black) — enough to
-		// read the 3D shape without swallowing the silhouette into the stroke.
-		// When `shading` is false, every triangle gets shade=1.0 → flat fill.
+		// Lambertian shading with a head-on light, mapped from [0, 1] to [0.5, 1.0] so glancing faces darken without swallowing the silhouette; 1.0 everywhere when `shading` is off.
 		let shade = if shading {
 			let dot = face_normal.normalize_or_zero().dot(dir).clamp(0.0, 1.0);
 			0.5 + 0.5 * dot
@@ -469,7 +424,7 @@ fn project_and_sort_triangles(mesh: &Mesh, dir: DVec3, u: DVec3, v: DVec3, shadi
 	(triangles, colors)
 }
 
-/// Build projected front-facing triangles for occlusion testing.
+// Build projected front-facing triangles for occlusion testing.
 fn build_occlusion_data(mesh: &Mesh, dir: DVec3, u: DVec3, v: DVec3) -> Vec<OcclusionTri> {
 	let tri_count = mesh.indices.len() / 3;
 	let mut tris = Vec::with_capacity(tri_count / 2);
@@ -492,11 +447,7 @@ fn build_occlusion_data(mesh: &Mesh, dir: DVec3, u: DVec3, v: DVec3) -> Vec<Occl
 	tris
 }
 
-/// Detect silhouette edges from mesh triangle adjacency.
-///
-/// A silhouette edge is one where:
-/// - One adjacent triangle faces the camera, the other faces away (contour edge)
-/// - Only one adjacent triangle exists (boundary edge) and it faces the camera
+// Detect silhouette edges from triangle adjacency: contour edges (one side faces the camera, the other away) and camera-facing boundary edges.
 fn detect_silhouette_edges(mesh: &Mesh, dir: DVec3) -> Vec<Vec<DVec3>> {
 	let tri_count = mesh.indices.len() / 3;
 
@@ -531,9 +482,7 @@ fn tri_facing(mesh: &Mesh, ti: usize, dir: DVec3) -> bool {
 	tri_normal(mesh, ti).dot(dir) > 0.0
 }
 
-/// Classify edge segments as visible or hidden by occlusion against the
-/// front-facing triangle set. Output: NaN-separated 2D polyline lists for
-/// each class.
+// Classify edge segments as visible or hidden against the front-facing triangles, as NaN-separated 2D polylines per class.
 fn classify_edges(edges: &[&Vec<DVec3>], occlusion_tris: &[OcclusionTri], dir: DVec3, u: DVec3, v: DVec3) -> (Vec<DVec2>, Vec<DVec2>) {
 	let mut visible: Vec<DVec2> = Vec::new();
 	let mut hidden: Vec<DVec2> = Vec::new();
@@ -580,8 +529,7 @@ fn classify_edges(edges: &[&Vec<DVec3>], occlusion_tris: &[OcclusionTri], dir: D
 	(visible, hidden)
 }
 
-/// Append a polyline (≥2 points) to a NaN-separated output buffer, then
-/// clear the staging buffer. No-op if the polyline is shorter than 2 points.
+// Append a polyline of at least 2 points to a NaN-separated output buffer, then clear the staging buffer.
 fn flush_polyline(out: &mut Vec<DVec2>, staging: &mut Vec<DVec2>) {
 	if staging.len() < 2 {
 		staging.clear();
@@ -594,8 +542,7 @@ fn flush_polyline(out: &mut Vec<DVec2>, staging: &mut Vec<DVec2>) {
 }
 
 fn is_point_occluded(p: DVec2, point_depth: f64, tris: &[OcclusionTri]) -> bool {
-	// Tolerance for self-occlusion: edge lies on the surface, so its depth
-	// is approximately equal to the adjacent face's depth.
+	// Self-occlusion tolerance: an edge lies on its adjacent face, at approximately the same depth.
 	let eps = 1e-4;
 
 	for tri in tris {
@@ -609,8 +556,7 @@ fn is_point_occluded(p: DVec2, point_depth: f64, tris: &[OcclusionTri]) -> bool 
 	false
 }
 
-/// Compute barycentric coordinates of point `p` in triangle `t` (2D).
-/// Returns `Some((w0, w1, w2))` if the point is inside the triangle.
+// Barycentric coordinates of point `p` in the 2D triangle `t`, or `None` when it lies outside.
 fn barycentric_2d(p: DVec2, t: [DVec2; 3]) -> Option<(f64, f64, f64)> {
 	let denom = (t[1].y - t[2].y) * (t[0].x - t[2].x) + (t[2].x - t[1].x) * (t[0].y - t[2].y);
 	if denom.abs() < 1e-12 {
@@ -630,13 +576,9 @@ fn barycentric_2d(p: DVec2, t: [DVec2; 3]) -> Option<(f64, f64, f64)> {
 
 // ==================== Scene2D layout (shared by backends) ====================
 
-/// Viewport + stroke parameters derived from `Scene2D::viewbox`. Shared by
-/// SVG and PNG backends so both honor the same margin / stroke / dash ratios.
-/// All units are scene units; per-backend code converts to its target space
-/// (SVG keeps scene units; PNG multiplies by pixels-per-scene-unit).
+// Viewport + stroke parameters in scene units, derived from `Scene2D::viewbox` and shared by the SVG and PNG backends.
 struct Layout {
-	/// Output rect in scene-style coordinates with Y already flipped (origin
-	/// at top-left, matching SVG `viewBox` and pixel image conventions).
+	// Output rect with Y already flipped (origin at top-left, as SVG `viewBox` and pixel images have it).
 	vx: f64,
 	vy: f64,
 	vw: f64,
@@ -645,10 +587,7 @@ struct Layout {
 	hidden_stroke_width: f64,
 	dash_len: f64,
 	dash_gap: f64,
-	/// AA policy for triangle *fills* (lines are always anti-aliased).
-	/// `false` disables fill AA to kill the conflation seams between
-	/// adjacent same-surface triangles (the meshy white cracks, #201).
-	/// PNG maps this to `paint.anti_alias`; SVG to `shape-rendering`.
+	// AA policy for triangle fills: `false` kills the seams between adjacent same-surface triangles (#201). Lines are always anti-aliased.
 	anti_alias: bool,
 }
 
@@ -682,8 +621,7 @@ impl Scene2D {
 			vw: w + margin * 2.0,
 			vh: h + margin * 2.0,
 			stroke_width,
-			// Hidden lines: thinner stroke and longer dashes to reduce
-			// visual clutter on dense models (e.g. helical sweeps).
+			// Hidden lines: thinner stroke and longer dashes, to cut clutter on dense models.
 			hidden_stroke_width: stroke_width * 0.6,
 			dash_len: stroke_width * 5.0,
 			dash_gap: stroke_width * 4.0,
@@ -706,9 +644,7 @@ impl Scene2D {
 			 stroke-width=\"{sw:.4}\">\n"
 		));
 
-		// Fills: wrap in a group with `crispEdges` when AA is off so adjacent
-		// same-surface triangles don't leave hairline gaps (#201). Lines stay
-		// outside the group and keep default (anti-aliased) rendering.
+		// With AA off, fills go in a `crispEdges` group so adjacent triangles leave no hairline gaps (#201); lines stay outside and anti-aliased.
 		if !anti_alias {
 			svg.push_str("<g shape-rendering=\"crispEdges\">\n");
 		}
@@ -733,8 +669,7 @@ impl Scene2D {
 	}
 }
 
-/// Walk a NaN-separated polyline buffer and emit one `<polyline>` per
-/// segment of consecutive non-NaN points.
+// Emit one `<polyline>` per run of consecutive non-NaN points.
 fn polylines_to_svg(svg: &mut String, polylines: &[DVec2], stroke: &str, dash: &str, width: Option<f64>) {
 	let mut start = 0;
 	for i in 0..=polylines.len() {
@@ -788,15 +723,12 @@ impl Scene2D {
 		let [width, height] = dimensions;
 		let layout = self.layout();
 
-		// Preserve aspect: pick the smaller per-axis scale so the whole
-		// viewbox fits, then center the content within the pixmap.
+		// Preserve aspect: the smaller per-axis scale fits the whole viewbox, then the content is centered.
 		let pps = ((width as f64) / layout.vw).min((height as f64) / layout.vh);
 		let off_x = (width as f64 - layout.vw * pps) / 2.0;
 		let off_y = (height as f64 - layout.vh * pps) / 2.0;
 
-		// Scene→pixel transform. SVG y was already flipped in `layout.vy`,
-		// so the same `(vx, vy)` origin maps to pixel `(off_x, off_y)` once
-		// we scale scene-y by `-pps`.
+		// Scene→pixel transform: `layout.vy` already flipped y, so scene-y scales by `-pps`.
 		let s = pps as f32;
 		let tx = -(layout.vx as f32) * s + off_x as f32;
 		let ty = -(layout.vy as f32) * s + off_y as f32;
@@ -809,10 +741,7 @@ impl Scene2D {
 		writer.write_all(&png_bytes).map_err(super::error::Error::Io)
 	}
 
-	/// Render this scene's triangles + edges into an existing pixmap with the
-	/// given transform and stroke widths (in scene units — tiny-skia scales
-	/// them to pixels via the transform). Used by both `write_png` and
-	/// `Mesh::write_multiview_png` (which composites 4 of these into a grid).
+	// Render this scene's triangles + edges into an existing pixmap; stroke widths are in scene units and scaled by the transform. Shared by `write_png` and `Mesh::write_multiview_png`.
 	#[cfg(feature = "png")]
 	pub(crate) fn render_to_pixmap(&self, pixmap: &mut tiny_skia::Pixmap, transform: tiny_skia::Transform, stroke_width: f32, hidden_stroke_width: f32, dash_len: f32, dash_gap: f32, anti_alias: bool) {
 		use tiny_skia::{FillRule, Paint, PathBuilder, Stroke, StrokeDash};
@@ -871,13 +800,7 @@ impl Scene2D {
 	}
 }
 
-// ==================== Mesh::write_multiview_png — fixed 4-view PNG ====================
-//
-// LLM 視覚フィードバック向けの「固定プロトコル」プレビュー。引数を取らず、Solid 1
-// つを 4 視点 (ISO/TOP/FRONT/RIGHT) で 1024×1024 PNG にレンダリングする。すべての
-// 視点は **同一スケール** で描かれ、viewbox は世界原点中心の `[-h, h]²` で固定
-// (h は世界 AABB 角点を全 4 視点で投影した最大絶対座標)。原点との相対位置と相対
-// スケールが画像から読み取れる。下部に単位なしの scale bar、各パネルに gnomon。
+// Mesh::write_multiview_png: LLM 向けの固定プロトコル 4 視点プレビュー。全視点が同一スケールで、viewbox は世界原点中心の `[-h, h]²`。
 
 impl Mesh {
 	/// Write a fixed-format 4-view preview PNG (1024×1024) to `writer`.
@@ -901,30 +824,7 @@ impl Mesh {
 		const TICK_SIZE: f32 = 12.0;
 		const LABEL_SIZE: f32 = 16.0;
 
-		// 4 view configs (Z-up convention): (view_dir, up).
-		// `view` points FROM scene TOWARD camera per Mesh::scene's convention.
-		//
-		// パネル配置 (row-major: TL, TR, BL, BR) と視点ベクトルの対応:
-		//
-		//   ┌──────────┬──────────┐
-		//   │ TL (1,1,1│ TR (0,0,1│
-		//   │  = ISO ) │  = +Z 視点)│
-		//   ├──────────┼──────────┤
-		//   │ BL (1,0,0│ BR (0,1,0│
-		//   │  = +X 視点)│  = +Y 視点)│
-		//   └──────────┴──────────┘
-		//
-		// **反時計回りの読み順** (TL → BL → BR → TR) で視点が
-		// `(1,1,1) → (1,0,0) → (0,1,0) → (0,0,1)` の cyclic 順になる:
-		// ISO の後は X→Y→Z の世界軸を順に正面から見ることに対応し、
-		// 工学規格 (第一/第三角法) ではなく **座標軸の cyclic 順** という
-		// より基本的な不変量に揃えた配置。視点識別は gnomon で行うので
-		// テキストラベルは持たない。
-		//
-		// **up の選択**: 各 ortho 視点の +X+Y+Z コーナーがグリッド中央 (ISO 側)
-		// を向くよう up を選ぶ。BL/BR は up=+Z で自然に成立、TR (+Z 視点) のみ
-		// up=-Y にして画面上 +Y を下向きにする必要がある。これにより 4 パネルの
-		// part 配置がグリッド中央を中心とした鏡像構造になる。
+		// (view_dir, up) per panel, row-major TL, TR, BL, BR = ISO, +Z, +X, +Y: 反時計回りに読むと座標軸の cyclic 順になる。up は各視点の +X+Y+Z コーナーがグリッド中央を向くよう選び、+Z 視点のみ up=-Y。
 		let views: [(DVec3, DVec3); 4] = [
 			(DVec3::new(1.0, 1.0, 1.0), DVec3::Z), // TL: ISO
 			(DVec3::Z, -DVec3::Y),                 // TR: +Z 視点 (up=-Y で内向き)
@@ -934,16 +834,11 @@ impl Mesh {
 
 		let bases: [(DVec3, DVec3, DVec3); 4] = std::array::from_fn(|i| projection_basis(views[i].0, views[i].1));
 
-		// 4 視点の Scene2D を先に構築し、各々の `viewbox()` (= 実際に描画される
-		// 前面三角形頂点の bbox) の絶対値最大から共通 h を導く。
-		// 含意: 各パネルは原点中心の `[-h, h]²` を表示し、コンテンツは全パネルで必ず収まる。
-		// 世界 AABB 角投影より tight (球面など曲面で part が panel いっぱいに描かれる)。
+		// 4 視点の `viewbox()` の絶対値最大から共通 h を導く: 世界 AABB 角投影より tight で、コンテンツは全パネルに収まる。
 		let scenes: [Scene2D; 4] = std::array::from_fn(|i| self.scene(SceneOption { view: views[i].0, up: views[i].1, ..Default::default() }));
 		let h = scenes.iter().map(|v| v.viewbox()).flat_map(|[a, b]| [a.x, a.y, b.x, b.y]).map(|x| x.abs() * H_SCALE).reduce(f64::max).unwrap_or(1.0);
 
-		// 各パネルは正方形 512×512、4 パネル交点はちょうど画像中心 (512, 512)。
-		// padding なし: part は panel 端まで使い切る。scale bar は y=512 の水平
-		// パネル境界線に 2 つ埋め込む (フッター帯を持たない)。
+		// 各パネルは 512×512 で padding なし。scale bar は y=512 のパネル境界線に 2 つ埋め込む。
 		let panel_w = (IMG_SIZE as f32) / 2.0;
 		let panel_h = (IMG_SIZE as f32) / 2.0;
 		let pps = (panel_w.min(panel_h) as f64) / (2.0 * h);
@@ -980,13 +875,7 @@ impl Mesh {
 		// 4 パネルを区切る十字線 (light gray)。中央の縦横 2 本だけ、外周は画像端と一致するので描かない。
 		preview_path(&mut pixmap, [[0.0, panel_h, IMG_SIZE as f32, panel_h], [panel_w, 0.0, panel_w, IMG_SIZE as f32]], 0xcccccc, 1.0);
 
-		// Scale bars embedded on the y=panel_h horizontal panel boundary.
-		// 左半分にメインスケール、右半分にサブスケールを配置。大小 2 つの reference を
-		// 与えることで LLM が任意長さを推定しやすくなる。
-		//
-		// 係数の理屈: bar_px = step × pps、pps = usable / (2h) なので step = 2h で
-		// bar_px = usable (= padding 込みの最大幅)。よって 1.6h で ~80% 幅のメイン bar、
-		// その半分 0.8h でサブ bar (nice_step は round-down なので bar は target 以下)。
+		// Scale bars on the y=panel_h boundary: 左にメイン (1.6h ≈ 80% 幅)、右にその半分のサブ。step = 2h で bar が usable 幅いっぱいになる。
 		let step1 = nice_step(h * 1.6);
 		let step2 = nice_step(h * 0.7);
 		let boundary_y = panel_h; // = 512
@@ -1040,9 +929,7 @@ fn glyph_polyline(c: char) -> &'static [[f32; 2]] {
 	}
 }
 
-/// Stroke a list of line segments as a single anti-aliased path.
-/// Preview UI 用の唯一の描画プリミティブ — gnomon / 十字線 / scale bar / glyph 文字
-/// すべてこの 1 関数を経由する。`color` は `0xRRGGBB` (full alpha)。
+// Stroke line segments as a single anti-aliased path: Preview UI の唯一の描画プリミティブ。`color` は `0xRRGGBB` (full alpha)。
 #[cfg(feature = "png")]
 fn preview_path(pixmap: &mut tiny_skia::Pixmap, segments: impl IntoIterator<Item = [f32; 4]>, color: u32, stroke_width: f32) {
 	use tiny_skia::{Paint, PathBuilder, Stroke, Transform};
@@ -1059,9 +946,7 @@ fn preview_path(pixmap: &mut tiny_skia::Pixmap, segments: impl IntoIterator<Item
 	pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
 }
 
-/// Draw `text` with top-left at `(x, y)` in pixel space. Glyph y is flipped
-/// internally so y=1 in unit-space maps to the top of the line and y=0 to the
-/// bottom (pixel-y points down).
+// Draw `text` with top-left at `(x, y)` in pixel space; glyph y is flipped because pixel-y points down.
 #[cfg(feature = "png")]
 fn draw_text(pixmap: &mut tiny_skia::Pixmap, text: &str, x: f32, y: f32, size: f32, color: u32) {
 	let glyph_w = size * 0.6;
@@ -1077,10 +962,7 @@ fn draw_text(pixmap: &mut tiny_skia::Pixmap, text: &str, x: f32, y: f32, size: f
 	preview_path(pixmap, segments, color, (size * 0.1).max(1.0));
 }
 
-/// Draw a 3-axis gnomon at `origin` (pixel coords, top-left of gnomon bounding
-/// box). Each axis projects to 2D via `u`/`v` and is drawn as a short arrow
-/// labeled X/Y/Z. Axes with near-zero projected length are skipped (they're
-/// pointing into/out of the screen).
+// Draw a 3-axis gnomon with its bounding box's top-left at `origin` (pixels): each axis is a short arrow labeled X/Y/Z, skipped when it points into or out of the screen.
 #[cfg(feature = "png")]
 fn draw_gnomon(pixmap: &mut tiny_skia::Pixmap, origin: (f32, f32), size: f32, text_size: f32, u: DVec3, v: DVec3) {
 	let cx = origin.0 + size / 2.0;
@@ -1098,9 +980,7 @@ fn draw_gnomon(pixmap: &mut tiny_skia::Pixmap, origin: (f32, f32), size: f32, te
 		let ey = cy - (p.y as f32) * (size / 2.0);
 		preview_path(pixmap, [[cx, cy, ex, ey]], color, 1.5);
 
-		// Label past the arrow tip in the same direction.
-		// label_off >= text_size/2 (= glyph 半高) でないと vertical な軸でラベルが線に被る。
-		// text_size と同値にして 6 px 程度のクリアランスを確保する。
+		// Label past the arrow tip: label_off は glyph 半高以上でないと vertical な軸で線に被るので text_size と同値にする。
 		let label_off = text_size;
 		let dir_x = (ex - cx) / (len.max(1e-9) as f32 * (size / 2.0));
 		let dir_y = (ey - cy) / (len.max(1e-9) as f32 * (size / 2.0));
@@ -1131,8 +1011,7 @@ pub struct Tessellation {
 
 impl Default for Tessellation {
 	fn default() -> Self {
-		// Relative 0.4% linear + 0.5 rad angular: scale-independent and "just
-		// right" for most shapes without over-tessellating.
+		// Relative 0.4% linear + 0.5 rad angular: scale-independent, without over-tessellating.
 		Self { deflection_linear: 0.004, deflection_angular: 0.5, relative_linear: true }
 	}
 }

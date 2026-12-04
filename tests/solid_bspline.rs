@@ -10,7 +10,7 @@ use cadrum::{Error, Solid};
 use glam::{DQuat, DVec3};
 use std::f64::consts::TAU;
 
-/// solid を out/ 以下に SVG, STL, STEP で書き出す。
+// solid を out/ 以下に SVG, STL, STEP で書き出す。
 fn write_outputs(solids: &[Solid], name: &str) {
 	std::fs::create_dir_all("out").unwrap();
 	let mut f = std::fs::File::create(format!("out/{name}.step")).unwrap();
@@ -21,8 +21,7 @@ fn write_outputs(solids: &[Solid], name: &str) {
 	cadrum::Solid::mesh(solids, cadrum::Tessellation { deflection_linear: 0.5, relative_linear: false, ..Default::default() }).and_then(|m| m.scene(cadrum::SceneOption { view: DVec3::new(1.0, 1.0, 2.0), ..Default::default() }).write_svg(&mut f)).expect("svg write");
 }
 
-/// XZ 平面(法線 Y)と YZ 平面(法線 X)で 4 象限に分割し、180° 回転対称
-/// (s1 ≈ s3, s2 ≈ s4)を体積で検証する。`tol` は相対誤差閾値。
+// XZ 平面と YZ 平面で 4 象限に分割し、180° 回転対称 (s1 ≈ s3, s2 ≈ s4) を体積で検証する。`tol` は相対誤差閾値。
 fn assert_quadrant_point_symmetry(solid: &Solid, tol: f64) {
 	let total = solid.volume();
 	assert!(total > 0.0, "volume should be positive, got {}", total);
@@ -33,19 +32,17 @@ fn assert_quadrant_point_symmetry(solid: &Solid, tol: f64) {
 	let plus_y = Solid::half_space(DVec3::ZERO, DVec3::Y);
 	let minus_y = Solid::half_space(DVec3::ZERO, -DVec3::Y);
 
-	// half_space × half_space の連鎖 intersect は CellsBuilder が
-	// 「半無限 cell」を生成する場合に空結果を返すので、逐次 intersect で
-	// 1 段ずつ評価する必要がある。
+	// half_space の連鎖 intersect は CellsBuilder が半無限 cell で空結果を返すので、逐次 intersect で評価する。
 	let quadrant = |hs1: &Solid, hs2: &Solid| -> f64 {
 		let ab: Solid = (solid * hs1).build().expect("intersect hs1");
 		let q: Vec<Solid> = (&ab * hs2).build_vec().expect("intersect hs2");
 		q.iter().map(|s| s.volume()).sum::<f64>()
 	};
 
-	let s1 = quadrant(&plus_x, &plus_y); // +X, +Y
-	let s2 = quadrant(&minus_x, &plus_y); // -X, +Y
-	let s3 = quadrant(&minus_x, &minus_y); // -X, -Y
-	let s4 = quadrant(&plus_x, &minus_y); // +X, -Y
+	let s1 = quadrant(&plus_x, &plus_y);
+	let s2 = quadrant(&minus_x, &plus_y);
+	let s3 = quadrant(&minus_x, &minus_y);
+	let s4 = quadrant(&plus_x, &minus_y);
 
 	let sum = s1 + s2 + s3 + s4;
 	println!("total={:.6}, s1={:.6}, s2={:.6}, s3={:.6}, s4={:.6}, sum={:.6}", total, s1, s2, s3, s4, sum);
@@ -69,15 +66,7 @@ fn test_bspline_01_two_period_torus_point_symmetry() {
 	const N: usize = 24; // poloidal (V) — 任意
 	const RING_R: f64 = 6.0;
 
-	// 2 field-period ステラレーター風トーラス。以下すべて phi → phi+π で
-	// 不変(または 2π の倍数分だけずれる)ため 180° 回転対称を保つ:
-	//   a(phi)      = 1.8 + 0.6 * sin(2φ)       radial 半軸
-	//   b(phi)      = 1.0 + 0.4 * cos(2φ)       Z 半軸
-	//   psi(phi)    = 2 * phi                   cross-section ひねり(1周で2回転)
-	//   z_shift(phi)= 1.0 * sin(2φ)             上下方向のうねり
-	// psi(phi+π) = 2phi+2π ≡ 2phi (mod 2π) → 楕円の向きは同じ
-	// z_shift(phi+π) = sin(2phi+2π) = sin(2phi) → 同じ高さ
-	// a/b も同様に同じ値 → 形状は phi+π でも同一 → Z 軸まわり 180° 対称。
+	// 2 field-period ステラレーター風トーラス: a, b, psi, z_shift はすべて phi → phi+π で不変なので Z 軸まわり 180° 対称。
 	let point = |i: usize, j: usize| -> DVec3 {
 		let phi = TAU * (i as f64) / (M as f64);
 		let theta = TAU * (j as f64) / (N as f64);
@@ -106,8 +95,7 @@ fn test_bspline_01_two_period_torus_point_symmetry() {
 	write_outputs(&[plasma, Solid::bspline(M, N, false, true, &point).unwrap().translate(DVec3::Z * -10.0)], "test_bspline_01_two_period_torus");
 }
 
-/// 両方向とも開いた格子は法線 ∂σ/∂u × ∂σ/∂v の側の半空間になり、立方体を完全に
-/// 横切る波面で切ると上下の体積が解析値 (sin の項は対称に消える) に一致する。
+// 両方向とも開いた格子は法線 ∂σ/∂u × ∂σ/∂v 側の半空間になり、立方体を横切る波面で切った上下の体積が解析値に一致する。
 #[test]
 fn test_bspline_02_open_grid_is_a_half_space() {
 	let at = |k: usize| -3.0 + 6.0 * k as f64 / 12.0;
@@ -123,8 +111,7 @@ fn test_bspline_02_open_grid_is_a_half_space() {
 	}
 }
 
-/// V だけ周期的な格子はパイプになり、断面の回る向きによらず体積は正
-/// (OrientClosedSolid)。U だけ周期的な格子は今のところエラー。
+// V だけ周期的な格子はパイプになり、断面の回る向きによらず体積は正。U だけ周期的な格子は今のところエラー。
 #[test]
 fn test_bspline_03_pipe_volume_is_positive_either_way() {
 	let (r, h, m) = (1.5_f64, 4.0, 24);

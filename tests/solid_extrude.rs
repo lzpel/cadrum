@@ -11,7 +11,7 @@ use std::f64::consts::PI;
 
 const TOL: f64 = 1e-6;
 
-/// Square plate of side `side` in the XY plane, centred on the origin.
+// Square plate of side `side` in the XY plane, centred on the origin.
 fn plate(side: f64) -> Vec<Edge> {
 	let h = side / 2.0;
 	Edge::polygon(&[DVec3::new(-h, -h, 0.0), DVec3::new(h, -h, 0.0), DVec3::new(h, h, 0.0), DVec3::new(-h, h, 0.0)]).unwrap()
@@ -70,7 +70,7 @@ fn extrude_rejects_a_hole_outside_the_outer_loop() {
 	assert!(Solid::extrude(&disjoint, DVec3::Z).is_err(), "disjoint loops do not bound one face");
 }
 
-/// Same square as `plate` but traced the other way round.
+// Same square as `plate` but traced the other way round.
 fn plate_reversed(side: f64) -> Vec<Edge> {
 	let h = side / 2.0;
 	Edge::polygon(&[DVec3::new(-h, h, 0.0), DVec3::new(h, h, 0.0), DVec3::new(h, -h, 0.0), DVec3::new(-h, -h, 0.0)]).unwrap()

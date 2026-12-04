@@ -36,8 +36,7 @@ use core::ffi::c_void;
 const ERRNO_BADF: i32 = 8; // invalid file descriptor
 const ERRNO_NOENT: i32 = 44; // no such file or directory
 
-// OCCT writes some warnings straight to std::cout (e.g. BinTools on a non-BRep input).
-// BADF makes libc drop the output; success with nwritten untouched made stdio retry forever (#295).
+// BADF makes libc drop OCCT's direct std::cout writes; success with nwritten untouched made stdio retry forever (#295).
 #[no_mangle]
 pub extern "C" fn __imported_wasi_snapshot_preview1_fd_write(_fd: i32, _iovs: i32, _iovs_len: i32, _nwritten: i32) -> i32 {
 	ERRNO_BADF
@@ -53,8 +52,7 @@ pub extern "C" fn __imported_wasi_snapshot_preview1_fd_close(_fd: i32) -> i32 {
 // terminate / abort path from libc++abi. Not reached in normal runs.
 #[no_mangle]
 pub extern "C" fn __imported_wasi_snapshot_preview1_proc_exit(_code: i32) {}
-// startup preopen scan (`__wasilibc_populate_preopens`) calls fd_prestat_get with
-// increasing fds until an error; return BADF immediately to end the scan.
+// `__wasilibc_populate_preopens` calls fd_prestat_get with increasing fds until an error, so BADF ends the scan at once.
 #[no_mangle]
 pub extern "C" fn __imported_wasi_snapshot_preview1_fd_prestat_get(_fd: i32, _buf: i32) -> i32 {
 	ERRNO_BADF
@@ -101,8 +99,7 @@ pub extern "C" fn __imported_wasi_snapshot_preview1_clock_time_get(_id: i32, _pr
 pub extern "C" fn __imported_wasi_snapshot_preview1_fd_fdstat_set_flags(_fd: i32, _flags: i32) -> i32 {
 	0
 }
-// File-stat / open referenced (not called) from OCCT TUs cadrum links but never
-// exercises (OSD_OpenFile, BRepAlgoAPI_*). Return NOENT.
+// File-stat / open are referenced but never called from the OCCT TUs cadrum links (OSD_OpenFile, BRepAlgoAPI_*): return NOENT.
 #[no_mangle]
 pub extern "C" fn __imported_wasi_snapshot_preview1_path_filestat_get(_fd: i32, _flags: i32, _path: i32, _path_len: i32, _buf: i32) -> i32 {
 	ERRNO_NOENT
@@ -113,9 +110,7 @@ pub extern "C" fn __imported_wasi_snapshot_preview1_path_open(_fd: i32, _dirflag
 	ERRNO_NOENT
 }
 
-// OCCT's `Standard_ErrorHandler` references setjmp/longjmp; on wasm these become `env`
-// imports. cadrum uses C++ exceptions (not signal-based unwinding), so setjmp just
-// returns 0 (fall through the protected block) and longjmp is never reached (trap if it is).
+// `Standard_ErrorHandler` references setjmp/longjmp, but cadrum unwinds with C++ exceptions: setjmp returns 0 and longjmp traps.
 #[no_mangle]
 pub extern "C" fn setjmp(_env: *mut c_void) -> i32 {
 	0
@@ -135,8 +130,7 @@ pub extern "C" fn longjmp(_env: *mut c_void, _val: i32) {
 /// so they are retained but never executed (the null/zero arguments are never used).
 pub fn wasi_stub_anchor() {
 	if core::hint::black_box(false) {
-		// Calling these `extern "C"` *definitions* is safe; the unsafe pointer work
-		// lives inside them and never runs (this branch is opaque-false).
+		// Calling these `extern "C"` definitions is safe: this branch is opaque-false and never runs.
 		let _ = __imported_wasi_snapshot_preview1_fd_write(0, 0, 0, 0);
 		let _ = __imported_wasi_snapshot_preview1_fd_seek(0, 0, 0, 0);
 		let _ = __imported_wasi_snapshot_preview1_fd_close(0);

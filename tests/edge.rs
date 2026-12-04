@@ -15,9 +15,7 @@ fn approx_eq(a: DVec3, b: DVec3, tol: f64) -> bool {
 	(a - b).length() < tol
 }
 
-/// Project a point onto a wire (= ordered edge list) by taking the nearest
-/// per-edge projection. This is the iterator idiom that replaces the removed
-/// `Wire::project` collection method.
+// Project a point onto a wire (= ordered edge list) by taking the nearest per-edge projection.
 fn wire_project(wire: &[Edge], p: DVec3) -> (DVec3, DVec3) {
 	wire.iter().map(|e| e.project(p)).min_by(|(a, _), (b, _)| (*a - p).length_squared().partial_cmp(&(*b - p).length_squared()).unwrap()).unwrap_or((DVec3::ZERO, DVec3::ZERO))
 }
@@ -59,17 +57,11 @@ fn project_on_polygon_picks_nearest_edge() {
 
 #[test]
 fn project_on_bspline_converges_to_interpolant() {
-	// Periodic cubic B-spline through four XY ring points. Origin should
-	// project somewhere on the ring; its distance is roughly the ring's
-	// mean radius (≈1.0 here since all control points are unit-distant).
+	// Periodic cubic B-spline through four unit-distance XY ring points.
 	let pts = [DVec3::new(1.0, 0.0, 0.0), DVec3::new(0.0, 1.0, 0.0), DVec3::new(-1.0, 0.0, 0.0), DVec3::new(0.0, -1.0, 0.0)];
 	let e = Edge::bspline(pts.iter(), Boundary::Periodic).unwrap();
 	let (cp, tg) = e.project(DVec3::ZERO);
-	// A periodic cubic B-spline interpolating 4 unit-distance points is
-	// not a perfect circle — it "cuts the corner" between knots, so the
-	// closest-to-origin point sits strictly inside the unit circle.
-	// Confirm the projection is on the curve (not at origin) and within
-	// the sensible envelope (chord midpoint = √0.5 ≈ 0.707 .. unit = 1.0).
+	// The spline cuts the corners between knots, so the closest point lies between the chord midpoint (√0.5) and the unit circle.
 	let r = cp.length();
 	assert!((0.7..=1.0).contains(&r), "radius out of envelope: {r}");
 	// Tangent is unit-length.

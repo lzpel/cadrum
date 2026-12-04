@@ -5,7 +5,7 @@ fn dvec3(x: f64, y: f64, z: f64) -> DVec3 {
 	DVec3::new(x, y, z)
 }
 
-/// 10×10×10 ボックス（体積 1000）
+// 10×10×10 ボックス（体積 1000）
 fn test_box() -> Solid {
 	Solid::cube(DVec3::ZERO, DVec3::splat(10.0))
 }
@@ -21,8 +21,7 @@ fn test_translated_preserves_volume() {
 
 #[test]
 fn test_union_of_translated_overlapping_solids_has_single_volume() {
-	// 異なる場所に同じ大きさの立方体を2つ作り、translatedで同じ場所に重ねてからunionする。
-	// 結果のvolumeは1つ分（1000）になるはず。
+	// 離れた同じ大きさの立方体 2 つを translate で重ねて union すると volume は 1 つ分 (1000)。
 	let a = [Solid::cube(DVec3::ZERO, DVec3::splat(10.0))];
 	let b = [Solid::cube(DVec3::ZERO, DVec3::splat(10.0)).translate(dvec3(100.0, 0.0, 0.0))];
 	let b_moved: Vec<Solid> = b.clone().into_iter().map(|s| s.translate(dvec3(-100.0, 0.0, 0.0))).collect();
@@ -37,8 +36,7 @@ fn test_union_of_translated_overlapping_solids_has_single_volume() {
 	let volume: f64 = result.iter().map(|s| s.volume()).sum();
 	assert!((volume - 1000.0).abs() < 1e-3, "expected volume ~1000, got {volume}");
 
-	// b_moved を作っても b は変化していないことを確認:
-	// result（x=0付近, volume=1000）と b（x=100付近, volume=1000）を union すると2000になるはず。
+	// b は変化していない: result (x=0 付近) と b (x=100 付近) の union は 2000。
 	let result_with_b: Vec<Solid> = result.iter().chain(b.iter()).map(Boolean::from).reduce(|a, b| a + b).unwrap().build_vec().expect("union should succeed");
 	let volume_with_b: f64 = result_with_b.iter().map(|s| s.volume()).sum();
 	assert!((volume_with_b - 2000.0).abs() < 1e-3, "expected volume ~2000, got {volume_with_b}");
@@ -98,8 +96,7 @@ fn test_preserves_face_ids() {
 
 #[test]
 fn test_face_edge_incidence_via_id() {
-	// 立方体は 12 unique edge を持ち、各 face に 4 edge ずつ。
-	// 各 edge は 2 face で共有されるので Σ face.iter_edge() = 24 = 12*2。
+	// 立方体は 12 edge を各 2 face が共有するので Σ face.iter_edge() = 24。
 	let cube = test_box();
 	let total_face_edges: usize = cube.iter_face().map(|f| f.iter_edge().count()).sum();
 	assert_eq!(cube.iter_edge().count(), 12, "cube has 12 unique edges");
@@ -117,8 +114,7 @@ fn test_face_edge_incidence_via_id() {
 #[test]
 #[ignore = "CellsBuilder の history semantics 差異: tool 面の history threading は要 follow-up"]
 fn test_new_faces_subtract_b_inside_a() {
-	// small_box が big_box に完全に収まる → small の 6 面はすべて Modified されない
-	// 新実装（iter_history の post_id 集合）では unchanged 面も history に入る → tool faces = 6
+	// small が big に完全に収まる: unchanged な面も history に入るので tool faces = 6。
 	let big = [Solid::cube(DVec3::ZERO, DVec3::splat(10.0))];
 	let small = [Solid::cube(DVec3::ZERO, DVec3::splat(4.0)).translate(dvec3(3.0, 3.0, 3.0))];
 	let small_face_ids: std::collections::HashSet<u64> = small.iter().flat_map(|s| s.iter_face()).map(|f| f.id()).collect();
@@ -130,8 +126,7 @@ fn test_new_faces_subtract_b_inside_a() {
 #[test]
 #[ignore = "CellsBuilder の history semantics 差異: tool 面の history threading は要 follow-up"]
 fn test_new_faces_intersect_b_inside_a() {
-	// intersect(big, small) の結果は small そのもの
-	// small の 6 面はすべて unchanged → tool faces = 結果の全フェイス = 6
+	// intersect(big, small) は small そのもの: tool faces = 結果の全フェイス = 6。
 	let big = [Solid::cube(DVec3::ZERO, DVec3::splat(10.0))];
 	let small = [Solid::cube(DVec3::ZERO, DVec3::splat(4.0)).translate(dvec3(3.0, 3.0, 3.0))];
 	let small_face_ids: std::collections::HashSet<u64> = small.iter().flat_map(|s| s.iter_face()).map(|f| f.id()).collect();
@@ -146,8 +141,7 @@ fn test_new_faces_intersect_b_inside_a() {
 
 #[test]
 fn cube_corner_order_independent() {
-	// cube は対角の 2 隅で定義され、どちらが +x+y+z 側かは無関係。
-	// cube(ZERO, ONE) と cube(ONE, ZERO) は完全に同一の立方体になる。
+	// cube は対角の 2 隅で定義され、順序は無関係: cube(ZERO, ONE) と cube(ONE, ZERO) は同一。
 	let a = Solid::cube(DVec3::ZERO, DVec3::ONE);
 	let b = Solid::cube(DVec3::ONE, DVec3::ZERO);
 	assert_eq!(a.bounding_box(), b.bounding_box(), "corner order must not change the box");

@@ -12,10 +12,7 @@ fn dvec3(x: f64, y: f64, z: f64) -> DVec3 {
 
 // ==================== Vertex normals (Mesh::normals) ====================
 
-/// 頂点法線が三角形の平均ではなく元の曲面から来ていることを検証する。
-/// 原点中心・半径 r の球なら、法線は必ず中心からの単位ベクトルに一致する。
-/// 三角形法線の平均だと deflection のオーダー (1e-3 級) でずれるので、
-/// この許容差では通らない。
+// 頂点法線が三角形の平均ではなく元の曲面から来ていることを検証する: 球なら中心からの単位ベクトルに一致し、平均だと deflection のオーダーでずれる。
 #[test]
 fn sphere_normals_come_from_the_surface() {
 	let tess = Tessellation { deflection_linear: 0.1, relative_linear: false, ..Default::default() };
@@ -33,7 +30,7 @@ fn sphere_normals_come_from_the_surface() {
 
 // ==================== No triangulation left on the solid ====================
 
-/// mesh は solid に三角形分割を残さない: 細かい mesh の後でも粗い要求は粗く、bbox も変わらない。
+// mesh は solid に三角形分割を残さない: 細かい mesh の後でも粗い要求は粗く、bbox も変わらない。
 #[test]
 fn mesh_leaves_the_solid_untouched() {
 	let tess = |d| Tessellation { deflection_linear: d, relative_linear: false, ..Default::default() };
@@ -58,8 +55,7 @@ mod svg {
 
 	fn svg_string(shape: &[Solid], direction: DVec3, tol: f64) -> String {
 		let mut buf = Vec::new();
-		// Pick a sensible up for each view: Z-up for oblique/side views,
-		// Y-up when looking straight down Z (view_dir ‖ Z would make Z-up degenerate).
+		// Z-up, except Y-up when looking straight down Z, where Z-up degenerates.
 		let up = if direction.normalize().dot(DVec3::Z).abs() > 0.999 { DVec3::Y } else { DVec3::Z };
 		cadrum::Solid::mesh(shape, cadrum::Tessellation { deflection_linear: tol, relative_linear: false, ..Default::default() }).and_then(|m| m.scene(cadrum::SceneOption { view: direction, up, ..Default::default() }).write_svg(&mut buf)).unwrap();
 		String::from_utf8(buf).unwrap()
@@ -108,9 +104,7 @@ mod svg {
 		write("svg_has_hidden_lines", &svg);
 	}
 
-	/// 球を+Xから描画したSVGと、Z軸180°回転後に+Xから描画したSVGで
-	/// polygon(面)の数が10%以上変わらないことを検証する。
-	/// 対称な球なので見え方はほぼ同じはず。
+	// 対称な球なので、Z 軸 180° 回転の前後で +X から描画した SVG の polygon 数は 10% 以上変わらない。
 	#[test]
 	fn rotated_sphere_face_count_stable() {
 		fn count_polygons(svg: &str) -> usize {
@@ -145,13 +139,13 @@ mod glb {
 		u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap()) as usize
 	}
 
-	/// Extract the JSON chunk of a GLB as a string.
+	// Extract the JSON chunk of a GLB as a string.
 	fn glb_json(glb: &[u8]) -> &str {
 		let json_len = u32le(glb, 12);
 		std::str::from_utf8(&glb[20..20 + json_len]).expect("JSON utf-8")
 	}
 
-	/// Mesh `solids`, serialize to GLB, write `out/<name>.glb`, and return the bytes.
+	// Mesh `solids`, serialize to GLB, write `out/<name>.glb`, and return the bytes.
 	fn glb_to_file(solids: &[Solid], tess: Tessellation, name: &str) -> Vec<u8> {
 		let mut buf = Vec::new();
 		Solid::mesh(solids, tess).unwrap().write_gltf_binary(&mut buf).expect("glb write");
@@ -192,8 +186,7 @@ mod glb {
 		assert!(json.contains(r#""NORMAL":"#), "triangles must carry vertex normals");
 	}
 
-	/// A small mesh (≤ 65535 vertices) stores indices as UNSIGNED_SHORT (5123);
-	/// UNSIGNED_INT (5125) must not appear (issue #181).
+	// A small mesh (≤ 65535 vertices) stores indices as UNSIGNED_SHORT (5123), never UNSIGNED_INT (5125) (issue #181).
 	#[test]
 	fn small_u16_indices() {
 		let glb = glb_to_file(&[Solid::cube(DVec3::ZERO, DVec3::splat(10.0))], Default::default(), "glb_small_u16_indices");
@@ -202,7 +195,7 @@ mod glb {
 		assert!(!json.contains(r#""componentType":5125"#), "small mesh must not emit UNSIGNED_INT index accessors");
 	}
 
-	/// A mesh exceeding 65535 vertices falls back to UNSIGNED_INT (5125) (issue #181).
+	// A mesh exceeding 65535 vertices falls back to UNSIGNED_INT (5125) (issue #181).
 	#[test]
 	fn large_u32_indices() {
 		let tess = Tessellation { deflection_linear: 0.0038, relative_linear: false, ..Default::default() }; // ≈66632 verts > 65535
@@ -217,10 +210,10 @@ mod glb {
 mod png {
 	use super::*;
 
-	/// PNG signature: 89 50 4E 47 0D 0A 1A 0A
+	// PNG signature: 89 50 4E 47 0D 0A 1A 0A
 	const PNG_MAGIC: &[u8; 8] = &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-	/// Read width/height from the IHDR chunk (bytes 16..24 of a PNG file).
+	// Read width/height from the IHDR chunk (bytes 16..24 of a PNG file).
 	fn png_dimensions(buf: &[u8]) -> (u32, u32) {
 		let w = u32::from_be_bytes(buf[16..20].try_into().unwrap());
 		let h = u32::from_be_bytes(buf[20..24].try_into().unwrap());
@@ -249,8 +242,7 @@ mod png {
 
 	#[test]
 	fn dimensions_are_exact() {
-		// User-specified [width, height] must appear verbatim in the IHDR,
-		// regardless of viewbox aspect (letterboxed when aspects differ).
+		// The requested [width, height] appears verbatim in the IHDR, whatever the viewbox aspect.
 		let shape = [Solid::cube(DVec3::ZERO, DVec3::new(50.0, 10.0, 10.0))];
 		let mesh = Solid::mesh(&shape, cadrum::Tessellation { deflection_linear: 0.5, relative_linear: false, ..Default::default() }).unwrap();
 		let scene = mesh.scene(cadrum::SceneOption { view: DVec3::Z, up: DVec3::Y, hidden_edges: false, shading: false });

@@ -67,8 +67,7 @@ impl EdgeStruct for Edge {
 	fn project(&self, p: DVec3) -> (DVec3, DVec3) {
 		let (mut cpx, mut cpy, mut cpz) = (0.0_f64, 0.0_f64, 0.0_f64);
 		let (mut tx, mut ty, mut tz) = (0.0_f64, 0.0_f64, 0.0_f64);
-		// FFI returns false only when OCCT throws. Degenerate edges (sphere pole,
-		// cone apex) go through the pcurve and yield the point with a zero tangent.
+		// FFI returns false only when OCCT throws: degenerate edges (sphere pole, cone apex) still yield the point with a zero tangent.
 		assert!(ffi::edge_project_point(&self.inner, p.x, p.y, p.z, &mut cpx, &mut cpy, &mut cpz, &mut tx, &mut ty, &mut tz), "Edge::project: OCCT projector threw (this is a bug)");
 		(DVec3::new(cpx, cpy, cpz), DVec3::new(tx, ty, tz))
 	}
@@ -112,9 +111,7 @@ impl EdgeStruct for Edge {
 			return Err(Error::Edge(format!("bspline: need ≥{} points for {:?}, got {}", min_required, end, pts.len())));
 		}
 
-		// Periodic では先頭と末尾が一致してはならない。OCCT は周期性を基底関数に
-		// 組み込むので、ユーザーが点を重複させると行列が特異化して失敗する。
-		// 自動除去はせず Error::Edge で誤用を明示する (AGENTS.md "誤解 vs 手間" 方針)。
+		// Periodic では先頭と末尾の重複が行列を特異化させる。自動除去はせず Error::Edge で誤用を明示する。
 		if matches!(end, Boundary::Periodic) {
 			let first = pts.first().expect("checked above");
 			let last = pts.last().expect("checked above");
@@ -126,9 +123,7 @@ impl EdgeStruct for Edge {
 		// FFI 用に flat な xyz 列にパック。
 		let coords: Vec<f64> = pts.iter().flat_map(|p| [p.x, p.y, p.z]).collect();
 
-		// Boundary を (kind, start_tangent, end_tangent) にエンコード。
-		// kind: 0 = Periodic, 1 = NotAKnot, 2 = Clamped。
-		// 接線ベクトルは Clamped 以外では使われない (C++ 側で無視)。
+		// Boundary を (kind, start_tangent, end_tangent) にエンコードする: kind 0 = Periodic, 1 = NotAKnot, 2 = Clamped。接線は Clamped のみ使う。
 		let (kind, sx, sy, sz, ex, ey, ez) = match end {
 			Boundary::Periodic => (0u32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
 			Boundary::NotAKnot => (1u32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
@@ -140,12 +135,7 @@ impl EdgeStruct for Edge {
 	}
 }
 
-// endpoint / tangent / is_closed / approximation_segments / project は
-// 上の `impl EdgeStruct for Edge` に統合済み。エッジ列 (= wire) はイテレータ
-// 慣用句で扱い、専用トレイトは持たない。
-
-// `Transform` and `Scale` return `Self`, and an affine transform of a valid edge only throws
-// on a degenerate axis or plane — a caller bug, so it panics with OCCT's message.
+// An affine transform of a valid edge throws only on a degenerate axis or plane — a caller bug, so it panics with OCCT's message.
 impl Transform for Edge {
 	fn shallow(&self) -> Self {
 		Edge { inner: ffi::clone_edge_handle(&self.inner) }
@@ -172,7 +162,7 @@ impl Scale for Edge {
 	}
 }
 
-/// Chain `edges` into wires; the C++ side closes one wherever it returns to its start.
+// Chain `edges` into wires; the C++ side closes one wherever it returns to its start.
 pub(super) fn wires_from_edges<'a>(edges: impl IntoIterator<Item = &'a Edge>) -> Result<cxx::UniquePtr<cxx::CxxVector<ffi::TopoDS_Wire>>, cxx::Exception> {
 	let mut vec = ffi::edge_vec_new();
 	for e in edges {

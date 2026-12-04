@@ -58,10 +58,7 @@ fn test_fillet_radius_too_large_returns_err() {
 	assert!(matches!(err, Error::Fillet(_)), "expected Error::Fillet, got {:?}", err);
 }
 
-/// Issue #324: two fillets on edges that share no vertex, on a prism whose
-/// profile has an arc. OCCT indexed the wrong stripe in PerformMoreSurfdata
-/// and crashed; patches/pr3.patch fixes it. Expected volume is the prism
-/// minus what each fillet alone removes (30.18 and 40.28).
+// Issue #324: two fillets on edges sharing no vertex, on a prism with an arc in its profile, crashed OCCT until patches/pr3.patch. Expected volume is the prism minus what each fillet alone removes (30.18 and 40.28).
 #[test]
 fn test_fillet_two_disjoint_edges_on_arc_prism() {
 	let mut profile = Edge::polygon(&[DVec3::ZERO, DVec3::new(22.5, 0.0, 0.0), DVec3::new(22.5, 22.5, 0.0), DVec3::new(0.0, 22.5, 0.0)]).unwrap();

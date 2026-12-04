@@ -43,9 +43,7 @@ fn build_m2_screw() -> Result<Solid, Error> {
 	// Sweep along the helix. Up(+Z) ≡ Torsion for a helix and yields a correct thread.
 	let thread = Solid::sweep(&profile, &[helix], Frame::Up(DVec3::Z))?;
 
-	// Reconstruct the ISO 68-1 basic profile (trapezoid) from the sharp triangle:
-	//   union(shaft) fills the bottom H/4 → P/4-wide flat at the root
-	//   intersect(crest) trims the top H/8 → P/8-wide flat at the crest
+	// Reconstruct the ISO 68-1 basic profile from the sharp triangle: union(shaft) flattens the root (P/4 wide), intersect(crest) the crest (P/8 wide).
 	let shaft = Solid::cylinder(r - r_delta * 6.0 / 8.0, DVec3::Z * h_thread);
 	let crest = Solid::cylinder(r - r_delta / 8.0, DVec3::Z * h_thread);
 	let thread_shaft: Solid = ((&thread + &shaft) * &crest).build()?;
@@ -77,12 +75,9 @@ fn build_u_pipe() -> Result<Solid, Error> {
 	let bend = Edge::arc_3pts(b, arc_mid, c)?;
 	let down_leg = Edge::line(c, d)?;
 
-	// Circular profile in XY (normal +Z) translated to the spine start `a`.
-	// Spine tangent at `a` is +Z, so the XY-plane circle is already aligned.
+	// Circular profile in XY at the spine start `a`, where the spine tangent is +Z.
 	let profile = Edge::circle(pipe_radius, DVec3::Z)?.translate(a);
 
-	// Up(+Y) fixes the binormal to the path-plane normal, avoiding Frenet
-	// degeneracy on the straight segments.
 	let pipe = Solid::sweep(&[profile], &[up_leg, bend, down_leg], Frame::Torsion)?;
 	Ok(pipe.translate(DVec3::X * 6.0).color("blue"))
 }

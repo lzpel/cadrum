@@ -15,31 +15,29 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// A numbered example file with its source content.
-/// 番号付き example ファイルとそのソースコード。
+// A numbered example file with its source content. / 番号付き example ファイルとそのソースコード。
 struct Entry {
 	path: PathBuf,   // absolute path to the .rs file / .rs ファイルの絶対パス
 	content: String, // source code / ソースコード
 }
 
 impl Entry {
-	/// File stem, e.g. "01_primitives" / ファイル名（拡張子なし）
+	// File stem, e.g. "01_primitives" / ファイル名（拡張子なし）
 	fn stem(&self) -> &str {
 		self.path.file_stem().unwrap().to_str().unwrap()
 	}
 
-	/// Numeric prefix, e.g. 1 for "01_primitives", 100 for "100_chijin".
+	// Numeric prefix, e.g. 1 for "01_primitives", 100 for "100_chijin".
 	fn number(&self) -> usize {
 		self.stem().split('_').next().unwrap().parse().unwrap()
 	}
 
-	/// Plain title without the numeric prefix, e.g. "primitives" or "write read".
-	/// 数字プレフィックス除去 + `_` → 空白。
+	// Plain title without the numeric prefix, e.g. "primitives" or "write read". / 数字プレフィックス除去 + `_` → 空白。
 	fn plain_title(&self) -> String {
 		self.stem().split_once('_').unwrap().1.replace('_', " ")
 	}
 
-	/// Display title, e.g. "Primitives" / 表示タイトル
+	// Display title, e.g. "Primitives" / 表示タイトル
 	fn title(&self) -> String {
 		let raw = self.plain_title();
 		let mut chars = raw.chars();
@@ -49,12 +47,12 @@ impl Entry {
 		}
 	}
 
-	/// GitHub-style slug for linking to `#### Title` anchors, e.g. "write-read".
+	// GitHub-style slug for linking to `#### Title` anchors, e.g. "write-read".
 	fn slug(&self) -> String {
 		self.plain_title().replace(' ', "-")
 	}
 
-	/// First `//!` doc comment line as description / 冒頭の `//!` 行から説明文を抽出
+	// First `//!` doc comment line as description / 冒頭の `//!` 行から説明文を抽出
 	fn description(&self) -> &str {
 		self.content.lines().find(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!").trim()).unwrap_or("")
 	}
@@ -80,8 +78,7 @@ fn main() {
 	}
 }
 
-/// Collect numbered example files (NN_*.rs) sorted by name.
-/// 番号付き example (NN_*.rs) をファイル名順に収集する。
+// Collect numbered example files (NN_*.rs) sorted by name. / 番号付き example (NN_*.rs) をファイル名順に収集する。
 fn collect_entries() -> Vec<Entry> {
 	let examples_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples");
 	let mut entries: Vec<Entry> = fs::read_dir(&examples_dir)
@@ -102,8 +99,7 @@ fn collect_entries() -> Vec<Entry> {
 	entries
 }
 
-/// Run each example in a temp directory and collect all generated files, sorted by path.
-/// 一時ディレクトリで各 example を実行し、生成されたファイルをパス順で回収する。
+// Run each example in a temp directory and collect all generated files, sorted by path. / 一時ディレクトリで各 example を実行し、生成されたファイルをパス順で回収する。
 fn collect_outputs(entries: &[Entry]) -> Vec<Output> {
 	let tmp = std::env::temp_dir().join("cadrum_examples");
 	clean_dir(&tmp);
@@ -155,7 +151,7 @@ fn update_template(path: &Path, insert: HashMap<String, String>) {
 	fs::write(path, contents_new).unwrap();
 	eprintln!("updated: {}", path.display());
 }
-/// Write example outputs and pages next to SUMMARY.md, and fill its `<!--*SUMMARY_EXAMPLES*-->` block.
+// Write example outputs and pages next to SUMMARY.md, and fill its `<!--*SUMMARY_EXAMPLES*-->` block.
 fn update_summary(summary_path: &Path, entries: &[Entry], outputs: &[Output]) {
 	let out_dir = summary_path.parent().unwrap();
 	// Write example output files (svg, step, brep, etc.) / example の生成物を書き出す
@@ -180,14 +176,14 @@ fn update_summary(summary_path: &Path, entries: &[Entry], outputs: &[Output]) {
 	update_template(summary_path, HashMap::from([("<!--*SUMMARY_EXAMPLES*-->".to_string(), summary)]));
 }
 
-/// Render README asset markdown for an entry: Output links + preview images.
+// Render README asset markdown for an entry: Output links + preview images.
 fn render_assets(entry: &Entry, outputs: &[Output]) -> String {
 	let links: Vec<String> = ["png", "step", "glb", "brep", "stl", "svg"].iter().flat_map(|ext| outputs.iter().filter(|(p, _)| p.extension().is_some_and(|v| v == *ext) && p.to_string_lossy().starts_with(entry.stem()))).map(|out| format!("[{}]({})", out.0.display(), link_output(out))).collect();
 	let previews = ["svg", "png"].iter().find_map(|ext| find_output(outputs, entry.stem(), ext).map(|out| format!("<img src='{}' alt='{}' width='360'/>", link_output(&out), entry.stem())));
 	format!("Output: {}\n\n{}", links.join(" | "), previews.unwrap_or_default())
 }
 
-/// Render the `## Usage` section: thumbnail table + install instructions.
+// Render the `## Usage` section: thumbnail table + install instructions.
 fn render_gallery(entries: &[Entry], outputs: &[Output]) -> String {
 	const COLS: usize = 4;
 	let cells: Vec<[String; 2]> = entries
@@ -212,7 +208,7 @@ fn render_gallery(entries: &[Entry], outputs: &[Output]) -> String {
 	}
 }
 
-/// Render the `## Example` section: every entry listed with `#### Title`.
+// Render the `## Example` section: every entry listed with `#### Title`.
 fn render_example_section(entries: &[Entry], outputs: &[Output]) -> String {
 	fn render_example(entry: &Entry, outputs: &[Output]) -> String {
 		let header = format!("\n{}\n\n```sh\ncargo run --example {}\n```\n\n```rust,no_run\n{}\n```\n", entry.description(), entry.stem(), entry.content);
@@ -223,13 +219,12 @@ fn render_example_section(entries: &[Entry], outputs: &[Output]) -> String {
 	format!("{}\n", examples.join("\n"))
 }
 
-/// Fill the `<!--*GALLERY*-->` and `<!--*EXAMPLES*-->` blocks of README.md.
+// Fill the `<!--*GALLERY*-->` and `<!--*EXAMPLES*-->` blocks of README.md.
 fn update_readme(readme_path: &Path, entries: &[Entry], outputs: &[Output]) {
 	update_template(readme_path, HashMap::from([("<!--*GALLERY*-->".to_string(), render_gallery(entries, outputs)), ("<!--*EXAMPLES*-->".to_string(), render_example_section(entries, outputs))]));
 }
 
-/// Remove and recreate a directory.
-/// ディレクトリを削除して再作成する。
+// Remove and recreate a directory. / ディレクトリを削除して再作成する。
 fn clean_dir(dir: &Path) {
 	if dir.exists() {
 		fs::remove_dir_all(dir).expect("failed to clean directory");

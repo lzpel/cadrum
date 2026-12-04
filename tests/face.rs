@@ -21,18 +21,18 @@ fn at_origin(kind: SurfaceKind) -> Surface {
 	Surface { origin: DVec3::ZERO, axis_z: DVec3::Z, axis_x: DVec3::X, kind }
 }
 
-/// The rectangle `[0, u] x [0, v]` of a plane, counterclockwise about its normal.
+// The rectangle `[0, u] x [0, v]` of a plane, counterclockwise about its normal.
 fn rectangle(s: &Surface, u: f64, v: f64) -> Vec<Edge> {
 	let (du, dv) = (s.axis_x * u, s.axis_z.cross(s.axis_x) * v);
 	Edge::polygon(&[s.origin, s.origin + du, s.origin + du + dv, s.origin + dv]).unwrap()
 }
 
-/// A circle about the Z axis at height `z`, counterclockwise about +Z when `ccw`.
+// A circle about the Z axis at height `z`, counterclockwise about +Z when `ccw`.
 fn ring(radius: f64, z: f64, ccw: bool) -> Edge {
 	Edge::circle(radius, if ccw { DVec3::Z } else { DVec3::NEG_Z }).unwrap().translate(DVec3::Z * z)
 }
 
-/// A square `[0, a]²` at height `z`, counterclockwise about +Z, with a clockwise bore of radius `r` at its center.
+// A square `[0, a]²` at height `z`, counterclockwise about +Z, with a clockwise bore of radius `r` at its center.
 fn plate(a: f64, r: f64, z: f64) -> Vec<Edge> {
 	let mut edges = rectangle(&Surface { origin: DVec3::Z * z, ..at_origin(SurfaceKind::Plane) }, a, a);
 	edges.push(ring(r, z, false).translate(DVec3::new(a / 2.0, a / 2.0, 0.0)));

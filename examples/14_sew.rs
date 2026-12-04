@@ -7,7 +7,7 @@
 use cadrum::{DVec3, Edge, Error, Face, SceneOption, Solid, Surface, SurfaceKind};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_8};
 
-/// Regular tetrahedron on every other corner of `[-a, a]³`, its faces sharing the six lines between them.
+// Regular tetrahedron on every other corner of `[-a, a]³`, its faces sharing the six lines between them.
 fn sew_tetrahedron(a: f64) -> Result<Solid, Error> {
 	let cube: [DVec3; 8] = std::array::from_fn(|i| DVec3::new(if i & 1 != 0 { a } else { -a }, if i & 2 != 0 { a } else { -a }, if i & 4 != 0 { a } else { -a }));
 	let pairs = [(0, 3), (0, 6), (0, 5), (3, 6), (3, 5), (6, 5)];
@@ -22,7 +22,7 @@ fn sew_tetrahedron(a: f64) -> Result<Solid, Error> {
 	Solid::sew(&faces, 1e-6)
 }
 
-/// Sphere of radius `r` drilled through along Z, leaving a ring of height `h`.
+// Sphere of radius `r` drilled through along Z, leaving a ring of height `h`.
 fn sew_napkin_ring() -> Result<Solid, Error> {
 	let (r, h) = (3.0_f64, 4.0);
 	let rho = (r * r - h * h / 4.0).sqrt();
@@ -33,7 +33,7 @@ fn sew_napkin_ring() -> Result<Solid, Error> {
 	Solid::sew([&band, &hole], 1e-6)
 }
 
-/// Upside-down cone of height `h` from the apex at the origin, with a scoop whose center hangs `d` below the rim.
+// Upside-down cone of height `h` from the apex at the origin, with a scoop whose center hangs `d` below the rim.
 fn sew_ice_cream_cone() -> Result<Solid, Error> {
 	let (h, phi, d) = (6.0_f64, FRAC_PI_8, 1.5_f64);
 	let rim = h * phi.tan();

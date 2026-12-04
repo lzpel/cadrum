@@ -29,9 +29,9 @@ pub enum SurfaceKind {
 		radius: f64,
 	},
 	Cone {
-		/// Radius where the cone crosses the plane through `origin`.
+		// Radius where the cone crosses the plane through `origin`.
 		radius: f64,
-		/// Half-angle in radians, signed by the direction the cone widens.
+		// Half-angle in radians, signed by the direction the cone widens.
 		semi_angle: f64,
 	},
 	Sphere {

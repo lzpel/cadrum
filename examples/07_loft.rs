@@ -7,14 +7,14 @@
 
 use cadrum::{Boundary, DVec2, DVec3, Edge, Error, Solid};
 
-/// Two circles → frustum (minimal loft example).
+// Two circles → frustum (minimal loft example).
 fn build_frustum() -> Result<Solid, Error> {
 	let lower = [Edge::circle(3.0, DVec3::Z)?];
 	let upper = [Edge::circle(1.5, DVec3::Z)?.translate(DVec3::Z * 8.0)];
 	Ok(Solid::loft(&[lower, upper], false)?.color("#cd853f"))
 }
 
-/// Square polygon → circle (2-section morph loft).
+// Square polygon → circle (2-section morph loft).
 fn build_morph() -> Result<Solid, Error> {
 	let r = 2.5;
 	let square = Edge::polygon(&[DVec3::new(-r, -r, 0.0), DVec3::new(r, -r, 0.0), DVec3::new(r, r, 0.0), DVec3::new(-r, r, 0.0)])?;
@@ -23,7 +23,7 @@ fn build_morph() -> Result<Solid, Error> {
 	Ok(Solid::loft([square.as_slice(), std::slice::from_ref(&circle)], false)?.color("#808000"))
 }
 
-/// Three non-parallel circular sections → twisted loft.
+// Three non-parallel circular sections → twisted loft.
 fn build_tilted() -> Result<Solid, Error> {
 	let bottom = [Edge::circle(2.5, DVec3::Z)?];
 	let mid = [Edge::circle(2.0, DVec3::new(0.3, 0.0, 1.0).normalize())?.translate(DVec3::X + DVec3::Z * 5.0)];
@@ -32,10 +32,7 @@ fn build_tilted() -> Result<Solid, Error> {
 	Ok(Solid::loft(&[bottom, mid, top], false)?.color("#4682b4"))
 }
 
-/// NACA0012-like airfoil section points (unit chord, 2D: x = chord, y = thickness).
-/// Cosine spacing walks TE → upper → LE → lower → TE, returning a closed loop
-/// with the TE point duplicated at the end (a closed section with a sharp TE,
-/// interpolated as a NotAKnot open curve).
+// NACA0012-like airfoil section (unit chord): cosine spacing walks TE → upper → LE → lower → TE, a closed loop with a sharp TE.
 fn naca_points(n: usize) -> Vec<DVec2> {
 	let half = |x: f64| 5.0 * 0.12 * (0.2969 * x.sqrt() - 0.1260 * x - 0.3516 * x * x + 0.2843 * x.powi(3) - 0.1036 * x.powi(4));
 	let upper: Vec<DVec2> = (0..=n)
@@ -53,7 +50,7 @@ fn naca_points(n: usize) -> Vec<DVec2> {
 	[upper, lower].concat()
 }
 
-/// Three NACA sections → tapered wing, lofted with `ruled=true` (straight panels).
+// Three NACA sections → tapered wing, lofted with `ruled=true` (straight panels).
 fn build_wing(scale: f64) -> Result<Solid, Error> {
 	let stations = [(1.0, 0.0), (0.6, 1.0), (0.5, 2.0)];
 	let sections: Vec<[Edge; 1]> = stations

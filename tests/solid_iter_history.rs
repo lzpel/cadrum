@@ -9,13 +9,12 @@ use cadrum::{DVec3, Edge, Frame, Solid};
 use std::collections::HashSet;
 use std::f64::consts::TAU;
 
-/// 一辺 `side` の閉じた正方形プロファイル（extrude 用）。
+// 一辺 `side` の閉じた正方形プロファイル（extrude 用）。
 fn square(side: f64) -> Vec<Edge> {
 	Edge::polygon(&[DVec3::new(0.0, 0.0, 0.0), DVec3::new(side, 0.0, 0.0), DVec3::new(side, side, 0.0), DVec3::new(0.0, side, 0.0)]).expect("square polygon")
 }
 
-/// 入力に face を持たない演算（プリミティブ / edge・grid ソースの builder）は
-/// history が空のまま（保持元 face が無いので by design）。
+// 入力に face を持たない演算 (プリミティブ / edge・grid ソースの builder) は history が空のまま。
 #[test]
 fn test_no_face_source_ops_have_empty_history() {
 	assert_eq!(Solid::cube(DVec3::ZERO, DVec3::splat(1.0)).iter_history().count(), 0, "cube");
@@ -44,9 +43,7 @@ fn test_no_face_source_ops_have_empty_history() {
 	assert_eq!(bspline.iter_history().count(), 0, "bspline");
 }
 
-/// shell: cube の top を開けて内側 offset。残り 5 面はそのまま outer wall になり、
-/// 除去された top は開口の縁 (同じ平面の額縁) へ Modified される。inner wall は
-/// Generated なので出ない。
+// shell: cube の top を開けて内側 offset すると、残り 5 面は outer wall になり、top は開口の縁へ Modified される。inner wall は Generated なので出ない。
 #[test]
 fn test_shell_history_maps_retained_faces_and_rim() {
 	let cube = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
@@ -68,9 +65,7 @@ fn test_shell_history_maps_retained_faces_and_rim() {
 	assert!((rim.area() - (100.0 - 64.0)).abs() < 1e-9, "rim is the 10x10 top minus the 8x8 opening: {}", rim.area());
 }
 
-/// fillet: cube の edge 1 本を fillet → その edge を共有する 2 面が Modified
-/// (post != src)。非影響の 4 面は identity (post == src) として現れ、全 6 面が
-/// src として登場する（= 無変更面の tshape 保持＝設計前提の検証）。
+// fillet: edge 1 本を fillet すると共有する 2 面が Modified (post != src)、残り 4 面は identity で、全 6 面が src として登場する。
 #[test]
 fn test_fillet_history_modifies_adjacent_identity_elsewhere() {
 	let cube = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
@@ -95,7 +90,7 @@ fn test_fillet_history_modifies_adjacent_identity_elsewhere() {
 	}
 }
 
-/// chamfer: fillet と同形（edge を共有する 2 面が Modified、全 6 面が src 登場）。
+// chamfer: fillet と同形（edge を共有する 2 面が Modified、全 6 面が src 登場）。
 #[test]
 fn test_chamfer_history_modifies_adjacent_identity_elsewhere() {
 	let cube = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
@@ -120,8 +115,7 @@ fn test_chamfer_history_modifies_adjacent_identity_elsewhere() {
 	}
 }
 
-/// color: fillet 後も Modified/identity 面が src 面の色を history 経由で引き継ぐ。面色を
-/// `colormap_mut` で直接置くのは、`Solid::color` がソリッド単位の色を塗るため。
+// color: fillet 後も面が src 面の色を history 経由で引き継ぐ。`Solid::color` はソリッド単位なので面色は `colormap_mut` で直接置く。
 #[test]
 fn test_fillet_carries_face_color_via_history() {
 	let red = "#ff0000".parse::<cadrum::Color>().expect("valid hex");
@@ -139,7 +133,7 @@ fn test_fillet_carries_face_color_via_history() {
 	}
 }
 
-/// offset は全面でも一部の面でも、結果の全 face が history 経由で元の色を継ぐ。
+// offset は全面でも一部の面でも、結果の全 face が history 経由で元の色を継ぐ。
 #[test]
 fn test_offset_carries_face_color_via_history() {
 	let red = "#ff0000".parse::<cadrum::Color>().expect("valid hex");
@@ -155,8 +149,7 @@ fn test_offset_carries_face_color_via_history() {
 	}
 }
 
-/// boolean が複数ピースに割れたとき、各ピースの history は自分の face だけを
-/// `post_id` に持つ（兄弟ピースの由来を主張しない）。
+// boolean が複数ピースに割れたとき、各ピースの history は自分の face だけを `post_id` に持つ。
 #[test]
 fn test_split_boolean_pieces_own_disjoint_history() {
 	let block = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));

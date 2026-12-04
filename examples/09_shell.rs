@@ -24,10 +24,7 @@ fn halved_shelled_torus(thickness: f64) -> Result<Solid, Error> {
 	let torus = Solid::torus(6.0, 2.0, DVec3::Y);
 	// Bisect with Y=0 half-space (normal +Y): keep the +Y half of the ring — always 1 solid.
 	let cutter = Solid::half_space(DVec3::ZERO, -DVec3::Z);
-	// `iter_history()` yields [post_id, src_id] pairs for every result face.
-	// Filter to those whose src_id is one of the cutter's faces, then collect
-	// their post_ids — these are the planar cut faces in the result that we
-	// want to use as shell openings.
+	// Result faces whose `iter_history()` source is a cutter face are the planar cut faces, used as shell openings.
 	let cutter_face_ids: std::collections::HashSet<u64> = cutter.iter_face().map(|f| f.id()).collect();
 	let half: Solid = (&torus * &cutter).build()?;
 	let from_cutter: std::collections::HashSet<u64> = half.iter_history().filter_map(|[post, src]| cutter_face_ids.contains(&src).then_some(post)).collect();
@@ -41,8 +38,7 @@ fn main() -> Result<(), Error> {
 
 	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
-	// Isometric view from (1, 1, 2) with shading so the cavity depth reads
-	// naturally.
+	// Isometric view from (1, 1, 2), shaded so the cavity depth reads.
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(cadrum::SceneOption { view: DVec3::new(1.0, 1.0, 2.0), shading: true, ..Default::default() });
 	scene.write_svg(&mut std::fs::File::create(format!("{example_name}.svg")).unwrap())?;

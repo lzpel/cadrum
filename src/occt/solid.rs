@@ -11,14 +11,11 @@ use glam::DVec3;
 use std::io::Write;
 use std::sync::OnceLock;
 
-// ==================== Color trailer ====================
-// Appended past the BinTools payload, which BinTools::Read stops at and ignores:
-// `[b"CDCL"][u32 count][count x (u32 trailer_ids index, f32 r, f32 g, f32 b)]`, LE.
+// Color trailer, appended past the BinTools payload (which BinTools::Read ignores): `[b"CDCL"][u32 count][count x (u32 trailer_ids index, f32 r, f32 g, f32 b)]`, LE.
 
 const COLOR_TRAILER_MAGIC: &[u8; 4] = b"CDCL";
 
-/// `tail` is `&buf[consumed..]`, the bytes the BRep parser did not take. Anything that
-/// is not our trailer yields an empty map — the geometry is valid either way.
+// `tail` is `&buf[consumed..]`, the bytes the BRep parser did not take; anything that is not our trailer yields an empty map.
 fn read_color_trailer(tail: &[u8]) -> std::collections::HashMap<u32, Color> {
 	let mut colormap = std::collections::HashMap::new();
 	if tail.len() < 8 || &tail[..4] != COLOR_TRAILER_MAGIC {
@@ -43,8 +40,7 @@ fn read_color_trailer(tail: &[u8]) -> std::collections::HashMap<u32, Color> {
 	colormap
 }
 
-/// STEP cannot index like this — `try_sew_orphan_faces` shifts every index, so it
-/// carries explicit ids instead.
+// STEP cannot index like this: `try_sew_orphan_faces` shifts every index, so it carries explicit ids instead.
 fn trailer_ids(solids: &cxx::CxxVector<ffi::TopoDS_Solid>) -> Vec<u64> {
 	// Every solid first, then every solid's faces in the same solid order.
 	let faces = solids.iter().flat_map(|s| ffi::solid_faces(s).iter().map(ffi::face_tshape_id).collect::<Vec<_>>());
@@ -54,8 +50,7 @@ fn trailer_ids(solids: &cxx::CxxVector<ffi::TopoDS_Solid>) -> Vec<u64> {
 fn write_color_trailer<W: Write>(solids: &[&Solid], vec: &cxx::CxxVector<ffi::TopoDS_Solid>, writer: &mut W) -> Result<(), Error> {
 	let id_to_index: std::collections::HashMap<u64, u32> = trailer_ids(vec).into_iter().enumerate().map(|(i, id)| (id, i as u32)).collect();
 	let colormap: std::collections::HashMap<u64, Color> = solids.iter().flat_map(|s| s.colormap().iter().map(|(&k, &v)| (k, v))).collect();
-	// `Solid::from_ffi` gives every solid a clone of the shared colormap, so a solid
-	// may carry keys of solids not written here; those have no index and drop out.
+	// Every solid carries a clone of the shared colormap, so keys of solids not written here have no index and drop out.
 	let mut entries: Vec<(u32, f32, f32, f32)> = colormap.iter().filter_map(|(id, rgb)| id_to_index.get(id).map(|&idx| (idx, rgb.r, rgb.g, rgb.b))).collect();
 	if entries.is_empty() {
 		return Ok(());
@@ -74,7 +69,7 @@ fn write_color_trailer<W: Write>(solids: &[&Solid], vec: &cxx::CxxVector<ffi::To
 	writer.write_all(&out).map_err(Error::Io)
 }
 
-/// Encode `Frame` into FFI arguments: (kind, ux, uy, uz, aux_spine_edges).
+// Encode `Frame` into FFI arguments: (kind, ux, uy, uz, aux_spine_edges).
 fn encode_orient(orient: Frame<'_>) -> (u32, f64, f64, f64, &[Edge]) {
 	match orient {
 		Frame::Fixed => (0, 0.0, 0.0, 0.0, &[]),
@@ -93,8 +88,7 @@ fn remap_colormap_by_order(old_inner: &ffi::TopoDS_Solid, new_inner: &ffi::TopoD
 			colormap.insert(ffi::face_tshape_id(new_face), color);
 		}
 	}
-	// The solid's own colour is keyed by its TShape id, which these ops change
-	// (they rebuild topology), so it needs the same remap the faces get.
+	// These ops rebuild topology and change the solid's TShape id, so its own colour needs the same remap as the faces.
 	if let Some(&color) = old_colormap.get(&ffi::solid_tshape_id(old_inner)) {
 		colormap.insert(ffi::solid_tshape_id(new_inner), color);
 	}
@@ -115,39 +109,26 @@ pub struct Solid {
 	inner: cxx::UniquePtr<ffi::TopoDS_Solid>,
 	edges: OnceLock<Vec<Edge>>,
 	faces: OnceLock<Vec<Face>>,
-	/// Keyed by a face's TShape id, or by `Solid::id()` for the solid as a whole; a face
-	/// colour wins over the solid's. Other solids' keys may be present (`from_ffi`).
+	// Keyed by a face's TShape id, or by `Solid::id()` for the solid as a whole; a face colour wins. Other solids' keys may be present (`from_ffi`).
 	colormap: std::collections::HashMap<u64, crate::common::color::Color>,
-	/// Face-derivation history from the most recent boolean operation.
-	///
-	/// Flat `[post_id, src_id, post_id, src_id, ...]` pairs:
-	/// - `post_id` is the TShape* of a face in this Solid (or, after
-	///   decompose, possibly in a sibling result Solid — over-inclusion
-	///   is harmless because consumers filter by `src_id`).
-	/// - `src_id` is the TShape* of the originating face in either
-	///   boolean input (a or b — distinction is intentionally lost;
-	///   TShape* is globally unique so callers filter by membership).
-	///
-	/// Empty for primitives, builders (extrude/sweep/loft/bspline/shell/
-	/// fillet/chamfer), I/O reads, and after scale/mirror/Clone (which
-	/// rebuild topology). Preserved across translate/rotate/color.
+	// Face-derivation history as flat `[post_id, src_id, ...]` TShape* pairs, kept across translate/rotate/color and empty for primitives, builders, I/O reads and after scale/mirror/Clone.
 	history: Vec<u64>,
 }
 
 impl Solid {
-	/// Create a `Solid` from a `TopoDS_Solid`.
+	// Create a `Solid` from a `TopoDS_Solid`.
 	pub(crate) fn new(inner: cxx::UniquePtr<ffi::TopoDS_Solid>, colormap: std::collections::HashMap<u64, crate::common::color::Color>, history: Vec<u64>) -> Self {
 		Solid { inner, edges: OnceLock::new(), faces: OnceLock::new(), colormap, history }
 	}
 
 	// ==================== Internal accessors ====================
 
-	/// Borrow the underlying `TopoDS_Solid` (crate-internal only).
+	// Borrow the underlying `TopoDS_Solid` (crate-internal only).
 	pub(crate) fn inner(&self) -> &ffi::TopoDS_Solid {
 		&self.inner
 	}
 
-	/// Collect solids into the `std::vector` the multi-solid FFI calls take (shallow handle copies).
+	// Collect solids into the `std::vector` the multi-solid FFI calls take (shallow handle copies).
 	pub(super) fn to_ffi<'a>(solids: impl IntoIterator<Item = &'a Solid>) -> cxx::UniquePtr<cxx::CxxVector<ffi::TopoDS_Solid>> {
 		let mut vec = ffi::shape_vec_new();
 		for s in solids {
@@ -156,8 +137,7 @@ impl Solid {
 		vec
 	}
 
-	/// Wrap the solids of one FFI result. Each gets a clone of the whole `colormap`
-	/// and the `history` pairs whose post face it owns.
+	// Wrap the solids of one FFI result: each gets a clone of the whole `colormap` and the `history` pairs whose post face it owns.
 	pub(super) fn from_ffi(solids: &cxx::CxxVector<ffi::TopoDS_Solid>, colormap: &std::collections::HashMap<u64, crate::common::color::Color>, history: &[u64]) -> Vec<Solid> {
 		solids
 			.iter()
@@ -181,12 +161,10 @@ impl Solid {
 		&mut self.colormap
 	}
 
-	/// Carry face colours across `history` `[post_id, src_id]` pairs, and the solid's
-	/// own colour onto the new solid (shell/fillet/chamfer/clean).
+	// Carry face colours across `history` `[post_id, src_id]` pairs, and the solid's own colour onto the new solid.
 	fn remap_colormap(&self, new_inner: &ffi::TopoDS_Solid, history: &[u64]) -> std::collections::HashMap<u64, crate::common::color::Color> {
 		let mut colormap: std::collections::HashMap<u64, crate::common::color::Color> = history.chunks_exact(2).filter_map(|p| Some((p[0], *self.colormap.get(&p[1])?))).collect();
-		// `history` is a face→face relation and has no entry for the solid, whose
-		// TShape id these ops change. Carry it across by hand.
+		// `history` relates faces only, so the solid's own colour is carried across by hand.
 		if let Some(&color) = self.colormap.get(&ffi::solid_tshape_id(&self.inner)) {
 			colormap.insert(ffi::solid_tshape_id(new_inner), color);
 		}
@@ -242,13 +220,7 @@ impl SolidStruct for Solid {
 		Solid::new(inner, std::collections::HashMap::new(), Default::default())
 	}
 
-	// ==================== Topology iteration ====================
-	//
-	// `iter_edge` / `iter_face` lazily populate `OnceLock<Vec<T>>` caches on
-	// first call. Subsequent calls return the cached vector's slice iter.
-	// Topology-changing ops construct a fresh `Solid` via `Solid::new` so
-	// these caches are invalidated automatically (new instance → fresh
-	// `OnceLock::new()`). See `notes/20260420-OCCTトポロジ不変性と設計含意.md`.
+	// Topology iteration: `iter_edge` / `iter_face` fill `OnceLock` caches lazily; topology-changing ops build a fresh `Solid`, which resets them.
 
 	fn iter_edge(&self) -> impl Iterator<Item = &Edge> + '_ {
 		self.edges.get_or_init(|| ffi::solid_edges(&self.inner).iter().map(|e_ref| Edge { inner: ffi::clone_edge_handle(e_ref) }).collect()).iter()
@@ -262,8 +234,6 @@ impl SolidStruct for Solid {
 		self.history.chunks_exact(2).map(|c| [c[0], c[1]])
 	}
 
-	// ==================== Extrude ====================
-
 	fn extrude<'a>(profile: impl IntoIterator<Item = &'a Edge>, dir: DVec3) -> Result<Self, Error> {
 		let shape = wires_from_edges(profile).and_then(|w| ffi::make_extrude(&w, dir.x, dir.y, dir.z)).map_err(|e| Error::Extrude(e.what().into()))?;
 		Ok(Solid::new(shape, std::collections::HashMap::new(), Default::default()))
@@ -273,8 +243,6 @@ impl SolidStruct for Solid {
 		let shape = wires_from_edges(profile).and_then(|w| ffi::make_revolve(&w, axis_origin.x, axis_origin.y, axis_origin.z, axis_direction.x, axis_direction.y, axis_direction.z, angle)).map_err(|e| Error::Revolve(format!("angle={angle} about {axis_direction:?} through {axis_origin:?}: {}", e.what())))?;
 		Ok(Solid::new(shape, std::collections::HashMap::new(), Default::default()))
 	}
-
-	// ==================== Shell ====================
 
 	fn shell<'a>(&self, thickness: f64, open_faces: impl IntoIterator<Item = &'a Face>) -> Result<Self, Error> {
 		let mut face_vec = ffi::face_vec_new();
@@ -310,8 +278,6 @@ impl SolidStruct for Solid {
 		let colormap = self.remap_colormap(&shape, &history);
 		Ok(Solid::new(shape, colormap, history))
 	}
-
-	// ==================== Sweep ====================
 
 	fn sweep<'a, 'b, 'c>(profile: impl IntoIterator<Item = &'a Edge>, spine: impl IntoIterator<Item = &'b Edge>, orient: Frame<'c>) -> Result<Self, Error> {
 		let (profile, spine): (Vec<&Edge>, Vec<&Edge>) = (profile.into_iter().collect(), spine.into_iter().collect());
@@ -358,8 +324,6 @@ impl SolidStruct for Solid {
 		Ok(Solid::new(shape, std::collections::HashMap::new(), Default::default()))
 	}
 
-	// ==================== Sew ====================
-
 	fn sew<'a>(faces: impl IntoIterator<Item = &'a Face>, tolerance: f64) -> Result<Self, Error>
 	where
 		Face: 'a,
@@ -390,8 +354,6 @@ impl SolidStruct for Solid {
 		Ok(Solid::new(shape, colormap, history))
 	}
 
-	// ==================== Bspline ====================
-
 	fn bspline(u: usize, v: usize, u_periodic: bool, v_periodic: bool, point: impl Fn(usize, usize) -> DVec3) -> Result<Self, Error> {
 		if u.min(v) < 3 {
 			return Err(Error::Bspline(format!("grid is too small (u={u}, v={v}, u_periodic={u_periodic}, v_periodic={v_periodic})")));
@@ -402,8 +364,6 @@ impl SolidStruct for Solid {
 		let shape = ffi::make_bspline_solid(&coords, u as u32, v as u32, u_periodic, v_periodic).map_err(|e| Error::Bspline(format!("OCCT construction failed (u={u}, v={v}, u_periodic={u_periodic}, v_periodic={v_periodic}): {}", e.what())))?;
 		Ok(Solid::new(shape, std::collections::HashMap::new(), Default::default()))
 	}
-
-	// ==================== Clean ====================
 
 	fn clean(&self) -> Result<Self, Error> {
 		let mut history: Vec<u64> = Default::default();
@@ -442,8 +402,7 @@ impl SolidStruct for Solid {
 			m
 		};
 
-		// No history carries a solid colour — the result volume descends from no single
-		// operand. Take the left operand's, as Fusion 360 does.
+		// No history carries a solid colour, so the result takes the left operand's, as Fusion 360 does.
 		let solid_color = solids[0].colormap.get(&solids[0].id()).copied();
 
 		let mut out = Solid::from_ffi(&result, &colormap, &history);
@@ -469,8 +428,7 @@ impl SolidStruct for Solid {
 	}
 
 	fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error> {
-		// Buffered whole: `BinTools::Read` seeks backwards to resolve shared sub-shape
-		// references, so it cannot run off a sequential stream.
+		// Buffered whole: `BinTools::Read` seeks backwards to resolve shared sub-shapes, so it cannot read a sequential stream.
 		let mut buf = Vec::new();
 		reader.read_to_end(&mut buf)?;
 
@@ -522,8 +480,7 @@ impl SolidStruct for Solid {
 		use crate::common::mesh::Mesh;
 
 		let solids: Vec<&Solid> = solids.into_iter().collect();
-		// `Mesh` has only a face level, so a solid-level colour is expanded onto its faces
-		// here. STEP and the BRep trailer keep the distinction; the renderers cannot.
+		// `Mesh` has only a face level, so a solid-level colour is expanded onto its faces here.
 		let face_colors = {
 			let mut map = std::collections::HashMap::new();
 			for s in solids.iter().copied() {
@@ -548,10 +505,7 @@ impl SolidStruct for Solid {
 		let indices: Vec<usize> = data.indices.iter().map(|&i| i as usize).collect();
 		let face_ids = data.face_tshape_ids;
 
-		// Topological edge polylines, NaN-separated. Reuses the existing edge
-		// discretizer (GCPnts_TangentialDeflection). `relative_linear` applies to
-		// surface triangulation only; edges use `deflection_linear` as an absolute
-		// chord here.
+		// Topological edge polylines, NaN-separated; `relative_linear` applies to surfaces only, so edges take `deflection_linear` as an absolute chord.
 		let mut edges: Vec<DVec3> = Vec::new();
 		let solid_edges: Vec<_> = solids.iter().map(|s| ffi::solid_edges(s.inner())).collect();
 		for e in solid_edges.iter().flat_map(|v| v.iter()) {
@@ -597,8 +551,7 @@ impl SolidStruct for Solid {
 		let (mut m10, mut m11, mut m12) = (0.0_f64, 0.0_f64, 0.0_f64);
 		let (mut m20, mut m21, mut m22) = (0.0_f64, 0.0_f64, 0.0_f64);
 		ffi::shape_inertia_tensor(&self.inner, &mut m00, &mut m01, &mut m02, &mut m10, &mut m11, &mut m12, &mut m20, &mut m21, &mut m22);
-		// OCCT fills row-major; DMat3::from_cols_array is column-major so
-		// transpose when handing the components over.
+		// OCCT fills row-major and DMat3::from_cols_array is column-major, hence the transposed order.
 		glam::DMat3::from_cols_array(&[m00, m10, m20, m01, m11, m21, m02, m12, m22])
 	}
 
@@ -613,12 +566,9 @@ impl SolidStruct for Solid {
 		[DVec3::new(xmin, ymin, zmin), DVec3::new(xmax, ymax, zmax)]
 	}
 
-	// ==================== Color ====================
-
 	fn color(self, color: impl Into<crate::common::color::Color>) -> Self {
 		let c = color.into();
-		// Existing face colours are dropped: painting the whole solid is a statement
-		// about the whole solid.
+		// Painting the whole solid drops the existing face colours.
 		let colormap = std::collections::HashMap::from([(ffi::solid_tshape_id(&self.inner), c)]);
 		Self::new(self.inner, colormap, self.history)
 	}
@@ -628,14 +578,8 @@ impl SolidStruct for Solid {
 	}
 }
 
-// ==================== impl Scale for Solid ====================
-
 impl Scale for Solid {
-	// Unlike translate/rotate, these cannot use shape.Moved(): a TopLoc_Location with
-	// scale != 1 or a negative determinant is accepted by OCCT 8 but breaks downstream
-	// algorithms (bounding box, classification, fillet, shell, mesh winding). So
-	// BRepBuilderAPI_Transform rebuilds the topology and every id changes.
-	// See: https://dev.opencascade.org/content/how-scale-or-mirror-shape
+	// Unlike translate/rotate, these cannot use shape.Moved(): a scaled or mirrored TopLoc_Location breaks downstream algorithms, so BRepBuilderAPI_Transform rebuilds the topology and every id changes. See https://dev.opencascade.org/content/how-scale-or-mirror-shape
 
 	fn scale(&self, center: DVec3, factor: f64) -> Self {
 		let inner = ffi::transform_scale(&self.inner, center.x, center.y, center.z, factor).unwrap_or_else(|e| panic!("Solid::scale: {}", e.what()));
@@ -651,8 +595,6 @@ impl Scale for Solid {
 	}
 }
 
-// ==================== impl Transform for Solid ====================
-
 impl Transform for Solid {
 	fn shallow(&self) -> Self {
 		Solid::new(ffi::clone_solid_handle(&self.inner), self.colormap.clone(), self.history.clone())
@@ -660,10 +602,7 @@ impl Transform for Solid {
 
 	fn translate(self, translation: DVec3) -> Self {
 		let inner = ffi::transform_translate(&self.inner, translation.x, translation.y, translation.z);
-		// translate/rotate use shape.Moved() — TShape is shared but Location
-		// changes, so cached edges/faces (which embed Location) would go stale.
-		// Solid::new gives a fresh OnceLock::new() cache matching the new Location.
-		// `history` is preserved because TShape* (= post_id) is unchanged.
+		// shape.Moved() shares the TShape but changes Location, so Solid::new resets the edge/face caches; `history` stays valid because ids are unchanged.
 		Solid::new(inner, self.colormap, self.history)
 	}
 
@@ -677,8 +616,7 @@ impl Clone for Solid {
 	fn clone(&self) -> Self {
 		let inner = ffi::deep_copy(&self.inner);
 		let colormap = remap_colormap_by_order(&self.inner, &inner, &self.colormap);
-		// deep_copy rebuilds topology — post_ids in `history` no longer point
-		// to faces of the new shape. Drop history rather than remapping.
+		// deep_copy rebuilds topology, so `history` no longer points at this shape's faces: drop it.
 		Solid::new(inner, colormap, Default::default())
 	}
 }
