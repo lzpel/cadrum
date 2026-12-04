@@ -10,7 +10,7 @@ pub struct Color {
 impl std::str::FromStr for Color {
 	type Err = super::error::Error;
 
-	/// Parse a color string: CSS named colors (e.g. `"red"`) or hex (`"#f00"`, `"#ff0000"`).
+	// Parse a color string: CSS named colors (e.g. `"red"`) or hex (`"#f00"`, `"#ff0000"`).
 	fn from_str(s: &str) -> Result<Self, Self::Err> {
 		if s.starts_with('#') {
 			return Self::from_hex(s);
@@ -56,10 +56,7 @@ impl From<&str> for Color {
 }
 
 impl Color {
-	/// Parse a hex color string like `"#ff8800"` or `"#f80"`.
-	///h
-	/// The leading `#` is required. The remaining characters must be hex digits,
-	/// either 6 (RRGGBB) or 3 (RGB, each digit is doubled).
+	// Parse a hex color string with a leading `#`: 6 digits (`"#ff8800"`) or 3 doubled digits (`"#f80"`).
 	fn from_hex(s: &str) -> Result<Self, super::error::Error> {
 		let err = || super::error::Error::Validation(s.to_string());
 		let hex = s.strip_prefix('#').ok_or_else(err)?;

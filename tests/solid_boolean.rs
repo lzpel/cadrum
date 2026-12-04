@@ -6,7 +6,7 @@
 
 use cadrum::{Boolean, DVec3, Solid};
 
-/// 原点に置いた cube を `(tx, ty, tz)` だけ平行移動して返す。
+// 原点に置いた cube を `(tx, ty, tz)` だけ平行移動して返す。
 fn cube(x: f64, y: f64, z: f64, tx: f64, ty: f64, tz: f64) -> Solid {
 	Solid::cube(DVec3::ZERO, DVec3::new(x, y, z)).translate(DVec3::new(tx, ty, tz))
 }
@@ -47,8 +47,7 @@ fn test_union_all_connected() {
 
 #[test]
 fn test_union_olympic_rings_out_of_order() {
-	// 5 つの cube が「隣り同士のみ重なる」鎖状配置: 1-2-3-4-5
-	// CellsBuilder は全交差を 1 パスで計算するので並び順に依存しない。
+	// 隣り同士のみ重なる鎖状の 5 cube: CellsBuilder は全交差を 1 パスで計算し、並び順に依存しない。
 	let s = 1.0;
 	let step = 0.8;
 	let mk = |i: f64| Solid::cube(DVec3::ZERO, DVec3::splat(s)).translate(DVec3::new(i * step, 0.0, 0.0));
@@ -77,8 +76,7 @@ fn test_intersect_two_cubes() {
 
 #[test]
 fn test_intersect_sphere_with_multiple_cylinders() {
-	// 球と 3 本円柱の intersect: sphere ∩ cyl_x ∩ cyl_y ∩ cyl_z
-	// DNF: [1, 2, 3, 4, 0] (1 clause、4 lit すべて take)
+	// sphere ∩ cyl_x ∩ cyl_y ∩ cyl_z、DNF: [1, 2, 3, 4, 0]
 	let sphere = Solid::sphere(5.0);
 	let r = 0.8;
 	let len = 20.0;
@@ -96,8 +94,7 @@ fn test_intersect_sphere_with_multiple_cylinders() {
 
 #[test]
 fn test_subtract_sphere_with_multiple_holes() {
-	// 球から X/Y/Z 軸の 3 本円柱を一括差し引く: sphere - (hole_x ∪ hole_y ∪ hole_z)
-	// DNF: sphere ∩ ¬hole_x ∩ ¬hole_y ∩ ¬hole_z = [1, -2, -3, -4, 0]
+	// sphere - (hole_x ∪ hole_y ∪ hole_z)、DNF: [1, -2, -3, -4, 0]
 	let sphere = Solid::sphere(5.0);
 	let len = 12.0;
 	let half = len / 2.0;
@@ -107,8 +104,7 @@ fn test_subtract_sphere_with_multiple_holes() {
 	let hole_z = Solid::cylinder(r, DVec3::Z * len).translate(DVec3::new(0.0, 0.0, -half));
 
 	let multi: Solid = (&sphere - &hole_x - &hole_y - &hole_z).build().unwrap();
-	// V(sphere) ≈ 523.6, V(3 cylinders inside sphere) ≈ 81.9
-	// 期待: ≈ 441.7
+	// V(sphere) ≈ 523.6 から球内の 3 円柱 ≈ 81.9 を引いて ≈ 441.7
 	assert!((multi.volume() - 441.7).abs() < 5.0, "got volume {}", multi.volume());
 }
 
@@ -158,8 +154,7 @@ fn test_empty_returns_error() {
 
 #[test]
 fn test_build_direct() {
-	// Solid::boolean_build を直接呼ぶ低レベルテスト。
-	// (A + B) - C で `A=cube@0, B=cube@5, C=cube@2` を計算。
+	// Solid::boolean_build を直接呼ぶ: A=cube@0, B=cube@5, C=cube@2 で (A + B) - C。
 	let a = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
 	let b = Solid::cube(DVec3::ZERO, DVec3::splat(10.0)).translate(DVec3::new(5.0, 0.0, 0.0));
 	let c = Solid::cube(DVec3::ZERO, DVec3::splat(10.0)).translate(DVec3::new(2.0, 0.0, 0.0));
@@ -177,9 +172,7 @@ fn test_build_direct() {
 
 #[test]
 fn test_preserves_src_face_identity() {
-	// `Boolean` がオペランドを借用し TShape identity を保つことの担保。
-	// ユーザが入力 Solid から face id を集めて boolean 結果の history と
-	// 照合する用途 (examples/08_shell.rs の halved_shelled_torus 等) が動作するか。
+	// `Boolean` がオペランドを借用し TShape identity を保つので、入力 Solid の face id を結果の history と照合できる。
 	let torus = Solid::torus(6.0, 2.0, DVec3::Y);
 	let cutter = Solid::half_space(DVec3::ZERO, -DVec3::Z);
 	let cutter_ids: std::collections::HashSet<u64> = cutter.iter_face().map(|f| f.id()).collect();

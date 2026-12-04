@@ -8,7 +8,7 @@ const PITCH: f64 = 0.16;
 const DIE_TOP: f64 = 0.45;
 const LEAD_TOP: f64 = 0.15;
 
-/// One gold wire on the +X side: a ball on the die pad, a loop, and a stitch on the lead.
+// One gold wire on the +X side: a ball on the die pad, a loop, and a stitch on the lead.
 fn wire() -> Result<Solid, Error> {
 	let radius = 0.03;
 	let ball = DVec3::new(2.85, 0.0, DIE_TOP + 0.02);
@@ -33,9 +33,7 @@ fn main() -> Result<(), Error> {
 	let pad = Solid::cube(DVec3::new(2.78, -0.065, DIE_TOP), DVec3::new(2.92, 0.065, DIE_TOP + 0.005)).color("#c0c0c0");
 	let wire = wire()?;
 
-	// ── Instances: slide along the side, then turn to each of the four sides ─
-	// `shallow` shares the geometry and translate/rotate keep it shared, so every
-	// placement costs one transform instead of a copy of the body.
+	// ── Instances: `shallow` shares the geometry and translate/rotate keep it shared, so a placement costs one transform ─
 	let placements: Vec<(f64, f64)> = (0..4).flat_map(|side| (0..PER_SIDE).map(move |i| ((i as f64 - (PER_SIDE - 1) as f64 / 2.0) * PITCH, side as f64 * FRAC_PI_2))).collect();
 	let place = |proto: &Solid| -> Vec<Solid> { placements.iter().map(|&(offset, angle)| proto.shallow().translate(DVec3::Y * offset).rotate_z(angle)).collect() };
 

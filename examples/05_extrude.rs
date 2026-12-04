@@ -2,27 +2,26 @@
 
 use cadrum::{Boundary, DVec3, Edge, Error, Solid};
 
-/// Circle extruded at a steep angle → oblique cylinder.
+// Circle extruded at a steep angle → oblique cylinder.
 fn build_oblique_cylinder() -> Result<Solid, Error> {
 	let profile = [Edge::circle(3.0, DVec3::Z)?];
 	Solid::extrude(&profile, DVec3::new(-4.0, -6.0, 8.0))
 }
 
-/// L-shaped polygon → L-beam.
+// L-shaped polygon → L-beam.
 fn build_l_beam() -> Result<Solid, Error> {
 	let profile = Edge::polygon(&[DVec3::new(0.0, 0.0, 0.0), DVec3::new(4.0, 0.0, 0.0), DVec3::new(4.0, 1.0, 0.0), DVec3::new(1.0, 1.0, 0.0), DVec3::new(1.0, 3.0, 0.0), DVec3::new(0.0, 3.0, 0.0)])?;
 	Solid::extrude(&profile, DVec3::Z * 12.0)
 }
 
-/// Square plate with a round bore: `Edge::loops` splits the profile, the first
-/// loop bounds the solid and the second becomes the hole.
+// Square plate with a round bore: `Edge::loops` splits the profile into the outer loop and the hole.
 fn build_plate_with_bore() -> Result<Solid, Error> {
 	let outer = Edge::polygon(&[DVec3::new(-4.0, -3.0, 0.0), DVec3::new(4.0, -3.0, 0.0), DVec3::new(4.0, 3.0, 0.0), DVec3::new(-4.0, 3.0, 0.0)])?;
 	let bore = Edge::circle(1.5, DVec3::Z)?;
 	Solid::extrude(&[outer, vec![bore]].concat(), DVec3::Z * 2.0)
 }
 
-/// Heart-shaped BSpline profile extruded along Z.
+// Heart-shaped BSpline profile extruded along Z.
 fn build_heart() -> Result<Solid, Error> {
 	let profile = [Edge::bspline(
 		&[

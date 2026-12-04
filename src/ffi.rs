@@ -32,8 +32,7 @@ mod ffi_bridge {
 
 		// ==================== Shape I/O (streambuf callback) ====================
 
-		// `out_consumed` = payload length, where the color trailer begins. Written only
-		// when the returned pointer is non-null.
+		// `out_consumed` = payload length, where the color trailer begins; written only when the result is non-null.
 		fn read_brep_stream(data: &[u8], out_consumed: &mut usize) -> Result<UniquePtr<CxxVector<TopoDS_Solid>>>;
 		fn write_brep_stream(shape: &CxxVector<TopoDS_Solid>, writer: &mut RustWriter) -> Result<()>;
 
@@ -62,20 +61,13 @@ mod ffi_bridge {
 
 		fn write_step_color_stream(shape: &CxxVector<TopoDS_Solid>, ids: &[u64], rgb: &[f32], assembly: u8, unit: u8, writer: &mut RustWriter) -> Result<()>;
 
-		// ==================== Builders (solid → solid with history) ====================
-
-		// Evaluate any boolean expression on N solids via BOPAlgo_CellsBuilder.
-		// `clauses` は DIMACS-flat DNF (`+i` = solids[i-1] を take、`-i` = avoid、`0` = clause 終端)。
-		// `out_history` の形式は builder_boolean と同じ。
+		// Evaluate any boolean expression on N solids via BOPAlgo_CellsBuilder. `clauses` は DIMACS-flat DNF (`+i` = solids[i-1] を take、`-i` = avoid、`0` = clause 終端)。
 		fn builder_cells(solids: &CxxVector<TopoDS_Solid>, clauses: &[i64], out_history: &mut Vec<u64>) -> Result<UniquePtr<CxxVector<TopoDS_Solid>>>;
 
-		// Unify shared faces. `out_history` receives flat [new_id, old_id, ...]
-		// pairs (same layout as `builder_boolean`), used by Solid::clean to populate
-		// `Solid::history` and remap the colormap when color is enabled.
+		// Unify shared faces. `out_history` receives flat [new_id, old_id, ...] pairs for Solid::history and the colormap remap.
 		fn builder_clean(shape: &TopoDS_Solid, out_history: &mut Vec<u64>) -> Result<UniquePtr<TopoDS_Solid>>;
 
-		// shell/fillet/chamfer fill `out_history` with flat [post_id, src_id]
-		// pairs (same layout as builder_cells) → Solid::history + colormap remap.
+		// shell/fillet/chamfer fill `out_history` with flat [post_id, src_id] pairs, as builder_cells does.
 		fn builder_thick_solid(solid: &TopoDS_Solid, open_faces: &CxxVector<TopoDS_Face>, thickness: f64, out_history: &mut Vec<u64>) -> Result<UniquePtr<TopoDS_Solid>>;
 		fn builder_fillet(solid: &TopoDS_Solid, edges: &CxxVector<TopoDS_Edge>, radius: f64, out_history: &mut Vec<u64>) -> Result<UniquePtr<TopoDS_Solid>>;
 		fn builder_chamfer(solid: &TopoDS_Solid, edges: &CxxVector<TopoDS_Edge>, distance: f64, out_history: &mut Vec<u64>) -> Result<UniquePtr<TopoDS_Solid>>;
@@ -96,8 +88,6 @@ mod ffi_bridge {
 		fn shape_inertia_tensor(shape: &TopoDS_Solid, m00: &mut f64, m01: &mut f64, m02: &mut f64, m10: &mut f64, m11: &mut f64, m12: &mut f64, m20: &mut f64, m21: &mut f64, m22: &mut f64);
 		fn shape_contains_point(shape: &TopoDS_Solid, x: f64, y: f64, z: f64) -> bool;
 		fn shape_bounding_box(shape: &TopoDS_Solid, xmin: &mut f64, ymin: &mut f64, zmin: &mut f64, xmax: &mut f64, ymax: &mut f64, zmax: &mut f64);
-
-		// ==================== Meshing ====================
 
 		fn mesh_shape(shape: &CxxVector<TopoDS_Solid>, linear: f64, angular: f64, relative: bool) -> MeshData;
 
@@ -181,9 +171,7 @@ impl RustReader {
 	/// after `reader` is dropped. In practice, this is guaranteed because
 	/// the C++ FFI call is synchronous.
 	pub fn from_ref<'a>(reader: &'a mut (dyn Read + 'a)) -> Self {
-		// SAFETY: Caller must ensure `reader` outlives this RustReader.
-		// The `'static` bound is required by the raw pointer type, so we
-		// use transmute to erase the lifetime (lifetimes are compile-time only).
+		// SAFETY: the caller keeps `reader` alive; transmute only erases the lifetime that the raw pointer type forces to `'static`.
 		RustReader { inner: unsafe { std::mem::transmute::<*mut (dyn Read + 'a), *mut (dyn Read + 'static)>(reader as *mut (dyn Read + 'a)) } }
 	}
 }
@@ -202,8 +190,7 @@ impl RustWriter {
 	/// # Safety
 	/// Same as `RustReader::from_ref`.
 	pub fn from_ref<'a>(writer: &'a mut (dyn Write + 'a)) -> Self {
-		// SAFETY: Caller must ensure `writer` outlives this RustWriter.
-		// See RustReader::from_ref for the same rationale.
+		// SAFETY: the caller keeps `writer` alive; see RustReader::from_ref.
 		RustWriter { inner: unsafe { std::mem::transmute::<*mut (dyn Write + 'a), *mut (dyn Write + 'static)>(writer as *mut (dyn Write + 'a)) } }
 	}
 }
@@ -220,17 +207,7 @@ pub fn rust_writer_write(writer: &mut RustWriter, buf: &[u8]) -> usize {
 	unsafe { (*writer.inner).write(buf).unwrap_or(0) }
 }
 
-// cxx opaque types default to `!Send + !Sync`. We mark them `Send` here so
-// that `UniquePtr<TopoDS_Solid>` (and friends) become `Send`, which in turn
-// makes our wrapper types (`Shape`, `Solid`, `Face`, `Edge`) auto-Send.
-//
-// Safety rationale:
-//   - `UniquePtr` gives exclusive ownership — no aliasing is possible.
-//   - These values are never shared across threads simultaneously; they are
-//     only *moved* to another thread, which is what `Send` permits.
-//   - `Sync` is intentionally NOT implemented: OCC's `Handle<Geom_XXX>`
-//     reference counts are non-atomic, so concurrent `&T` access across
-//     threads would be unsound.
+// SAFETY: `UniquePtr` owns exclusively, so moving a value to another thread is sound. `Sync` is deliberately absent: OCC's Handle reference counts are non-atomic.
 unsafe impl Send for TopoDS_Solid {}
 unsafe impl Send for TopoDS_Face {}
 unsafe impl Send for TopoDS_Edge {}

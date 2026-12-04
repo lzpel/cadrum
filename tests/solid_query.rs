@@ -8,13 +8,7 @@ use glam::DVec3;
 
 const EPS: f64 = 1e-6;
 
-/// Cube of side `a` with corner at the world origin, ρ = 1.
-/// Analytical values referenced throughout:
-///   volume = a³
-///   center = (a/2, a/2, a/2)
-///   area   = 6 a²
-///   I_xx = I_yy = I_zz = ∫(y² + z²) dV over [0,a]³ = 2 a⁵ / 3
-///   |I_xy| = |I_yz| = |I_zx| = a⁵ / 4  (sign depends on tensor sign convention)
+// Cube of side `a` at the origin, ρ = 1: volume = a³, center = (a/2, a/2, a/2), area = 6 a², I_xx = I_yy = I_zz = 2 a⁵ / 3, |I_xy| = |I_yz| = |I_zx| = a⁵ / 4.
 #[test]
 fn test_cube_mass_properties_match_analytical() {
 	let a = 10.0_f64;
@@ -37,11 +31,7 @@ fn test_cube_mass_properties_match_analytical() {
 	assert!((i.col(2).x.abs() - expected_off).abs() < 1e-3, "|I_zx| = {}, expected {expected_off}", i.col(2).x.abs());
 }
 
-/// Sphere of radius `r` centered at origin.
-///   volume = (4/3) π r³
-///   area   = 4 π r²
-///   center = 0
-///   I_diag = (2/5) m r² = (8/15) π r⁵  (sphere centered at origin → COM = origin)
+// Sphere of radius `r` at the origin: volume = (4/3) π r³, area = 4 π r², center = 0, I_diag = (8/15) π r⁵.
 #[test]
 fn test_sphere_mass_properties_match_analytical() {
 	let r = 5.0_f64;
@@ -63,8 +53,7 @@ fn test_sphere_mass_properties_match_analytical() {
 	assert!(i.col(2).y.abs() < 1e-3);
 }
 
-/// A cube's six face centers sit at the middle of each side: per axis the
-/// extremes are 0 and `a`, and every center lies on its own face.
+// A cube's six face centers sit at the middle of each side, each lying on its own face.
 #[test]
 fn test_cube_face_centers_match_analytical() {
 	let a = 10.0_f64;
@@ -83,7 +72,7 @@ fn test_cube_face_centers_match_analytical() {
 	}
 }
 
-/// Every face of a cube has area a², and the six sum to the solid's own area.
+// Every face of a cube has area a², and the six sum to the solid's own area.
 #[test]
 fn test_cube_face_areas_match_analytical() {
 	let a = 10.0_f64;
@@ -97,8 +86,7 @@ fn test_cube_face_areas_match_analytical() {
 	assert!((areas.iter().sum::<f64>() - cube.area()).abs() < EPS);
 }
 
-/// Primitives report the parameters they were built from, and the placement
-/// origin is the surface's, not a point on the face.
+// Primitives report the parameters they were built from, and the placement origin is the surface's, not a point on the face.
 #[test]
 fn test_primitive_surfaces_match_construction() {
 	let cylinder = Solid::cylinder(3.0, DVec3::Z * 10.0);
@@ -132,8 +120,7 @@ fn test_primitive_surfaces_match_construction() {
 	assert!((angle.abs().tan() - 0.3).abs() < EPS, "tan(semi_angle) = (r1 - r2) / height, got {angle}");
 }
 
-/// Every cube face lies on a plane whose placement is a right-handed orthonormal
-/// frame through the face, aligned with the face normal up to sign.
+// Every cube face lies on a plane whose placement is a right-handed orthonormal frame, aligned with the face normal up to sign.
 #[test]
 fn test_cube_faces_report_planes() {
 	let cube = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
@@ -151,8 +138,7 @@ fn test_cube_faces_report_planes() {
 	}
 }
 
-/// Mirroring keeps the frame right-handed: `axis_z.cross(axis_x)` stays the
-/// placement's Y direction instead of flipping to its negation.
+// Mirroring keeps the frame right-handed: `axis_z.cross(axis_x)` stays the placement's Y direction.
 #[test]
 fn test_mirrored_faces_keep_right_handed_frames() {
 	let mirrored = Solid::cube(DVec3::ZERO, DVec3::splat(10.0)).mirror(DVec3::ZERO, DVec3::X);

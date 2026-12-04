@@ -1,12 +1,10 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-/// OCCT release used by cadrum. Update this tag when bumping OCCT versions.
-/// `release_name()` derives the GitHub Release tag, the prebuilt tarball, and the
-/// cache directory name from this.
+// OCCT release used by cadrum: `release_name()` derives the GitHub Release tag, the prebuilt tarball and the cache directory name from this tag.
 const OCCT_VERSION: &str = "V8_0_2";
 
-/// Build revision for prebuilt tarballs. Update this when making non-OCCT-breaking changes that require cache invalidation (e.g. patch updates, build script changes, EH encoding changes, etc).
+// Build revision for prebuilt tarballs. Update this when making non-OCCT-breaking changes that require cache invalidation (e.g. patch updates, build script changes, EH encoding changes, etc).
 const BUILD_REVISION: &str = "rev0";
 
 fn release_name() -> String {
@@ -47,20 +45,13 @@ fn main() {
 	let occt = resolve_occt(&effective_root, &target);
 	let [occt_include, occt_lib] = [&occt[0], &occt[1]];
 
-	// Prebuilt tarball 作成時のみ host toolchain runtime を OCCT lib dir に同梱 (#89 / #147 対策)。
-	// gate を切らないと source user 全員のホストランタイムが静的取り込みされてしまう。
-	// 現 policy: mingw のみ GCC runtime を同梱 (Windows には安定した system libstdc++ が無い)。
-	// Linux GNU は manylinux base gcc で古いシンボルのみ参照するので消費者の system libstdc++ に
-	// 動的リンクさせ非同梱 (#147)。Windows MSVC は MSVC ランタイム、Mac は別系統。
+	// Prebuilt tarball 作成時のみ runtime を OCCT lib dir に同梱する (source user への静的取り込みを防ぐ)。mingw は GCC runtime を同梱し、Linux GNU は system libstdc++ に動的リンクさせる (#89 / #147)。
 	#[cfg(feature = "source")]
 	if env::var("CADRUM_BUNDLE_RUNTIME").is_ok() {
 		if target.ends_with("windows-gnu") {
 			bundle_runtime_libs(&occt_lib, &["libstdc++.a", "libgcc.a", "libgcc_eh.a"], true);
 		} else if target.starts_with("wasm32") {
-			// -fwasm-exceptions ビルドの OCCT/libc++ が要求する eh 版ランタイムを同梱し prebuilt を
-			// 自己完結化する（実測: 4 つ同梱すれば RUSTFLAGS 無しでリンク・実行できる）。
-			// c++abi/unwind/c は外部 -l が出ないので prefix=true で walkdir に明示リンクさせる。
-			// libc++ は link-cplusplus の `-l c++` が実名を要求するので prefix=false で実名のまま置く。
+			// OCCT/libc++ が要求する eh 版ランタイムを同梱して prebuilt を自己完結化する。c++abi/unwind/c は prefix=true で明示リンク、libc++ は link-cplusplus の `-l c++` 用に実名のまま置く。
 			bundle_runtime_libs(&occt_lib, &["libc++abi.a", "libunwind.a", "libc.a"], true);
 			bundle_runtime_libs(&occt_lib, &["libc++.a"], false);
 		}
@@ -69,10 +60,7 @@ fn main() {
 	link_occt_libraries(&occt_include, &occt_lib);
 }
 
-/// Derive the cargo target directory from `OUT_DIR`.
-///
-/// `OUT_DIR` is `<target_dir>/[<triple>/]<profile>/build/...`, with `<triple>/` present
-/// under `--target`. The depth below `build/` grew in Rust 1.100, so anchor on `build`.
+// Derive the cargo target directory from `OUT_DIR` (`<target_dir>/[<triple>/]<profile>/build/...`), anchoring on `build` because the depth below it grew in Rust 1.100.
 fn cargo_target_dir(target: &str) -> PathBuf {
 	let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
 	let build = out_dir.ancestors().find(|p| p.file_name().is_some_and(|n| n == "build")).expect("unexpected OUT_DIR layout");
@@ -84,11 +72,7 @@ fn cargo_target_dir(target: &str) -> PathBuf {
 	}
 }
 
-/// Resolve `[include_dir, lib_dir]` for OCCT.
-///
-///   1. Cache hit → use it
-///   2. Cache miss + `source` → build from upstream sources
-///   3. Cache miss otherwise → download prebuilt tarball
+// Resolve OCCT's directories: a cache hit is used as is; a miss builds from upstream sources under `source`, and otherwise downloads the prebuilt tarball.
 fn resolve_occt(effective_root: &Path, target: &str) -> [PathBuf; 6] {
 	println!("cargo:rerun-if-changed={}", effective_root.display());
 
@@ -123,9 +107,7 @@ fn resolve_occt(effective_root: &Path, target: &str) -> [PathBuf; 6] {
 fn find_occt_whitelist(occt_root: &Path) -> Option<[PathBuf; 6]> {
 	let pick = |cands: &[PathBuf]| cands.iter().find(|p| p.exists()).cloned();
 	let contains = |parents: &[PathBuf], prefx: &str| -> Option<PathBuf> { parents.iter().find_map(|parent| std::fs::read_dir(parent).ok()?.filter_map(Result::ok).find_map(|e| e.file_name().to_string_lossy().contains(prefx).then_some(e.path()))) };
-	// LICENSE_LGPL_21.txt / OCCT_LGPL_EXCEPTION.txt live at the install root on the
-	// Windows CMake layout, but under share/doc/opencascade on the Unix layout used by
-	// our Linux/wasm cross builds (OCCT CMakeLists.txt INSTALL_DIR_DOC).
+	// The licence texts sit at the install root on the Windows CMake layout and under share/doc/opencascade on the Unix one (OCCT INSTALL_DIR_DOC).
 	let doc_dir = occt_root.join("share").join("doc").join("opencascade");
 	Some([
 		// 0: include dir
@@ -143,18 +125,12 @@ fn find_occt_whitelist(occt_root: &Path) -> Option<[PathBuf; 6]> {
 	])
 }
 
-/// OCCT toolkits to link against (OCCT 7.8+ / 8.x naming).
+// OCCT toolkits to link against (OCCT 7.8+ / 8.x naming).
 const OCC_LIBS: &[&str] = &["TKernel", "TKMath", "TKBRep", "TKTopAlgo", "TKPrim", "TKBO", "TKBool", "TKShHealing", "TKMesh", "TKGeomBase", "TKGeomAlgo", "TKG3d", "TKG2d", "TKXSBase", "TKDE", "TKOffset", "TKFillet", "TKFeat", "TKDESTEP"];
 
-/// Apply target-conditional C++ compiler flags through `apply`, which forwards each flag
-/// to the concrete builder (`cc::Build::flag` for the wrapper, `cmake::Config::cxxflag` for
-/// the OCCT source build). Shared so the wrapper and OCCT get identical flags — in particular
-/// the same wasm EH encoding, which must match the legacy-built wasi-sdk eh sysroot (#199, #233).
+// Apply target-conditional C++ flags through `apply`, shared so the wrapper and the OCCT source build get identical flags, in particular the same wasm EH encoding (#199, #233).
 fn apply_compiler_flags(mut apply: impl FnMut(&str)) {
-	// MSVC: compile sources as UTF-8, and keep std::min/max off the STL vectorized helpers
-	// (__std_min_4i etc.) in msvcp140, which impose a toolset floor on prebuilt consumers (#276).
-	// /O2 /DNDEBUG: cmake-rs overwrites CMAKE_<LANG>_FLAGS_RELEASE on MSVC with opt-level-0 flags, so
-	// OCCT was built /Od. /Zc:inline (a no-op under /Od) then drops unreferenced inline COMDATs (#337).
+	// MSVC: UTF-8 sources, std::min/max kept off the STL vectorized helpers in msvcp140 (#276), and /O2 /DNDEBUG restored because cmake-rs builds OCCT /Od (#337).
 	if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
 		apply("/utf-8");
 		apply("/D_USE_STD_VECTOR_ALGORITHMS=0");
@@ -162,8 +138,7 @@ fn apply_compiler_flags(mut apply: impl FnMut(&str)) {
 		apply("/DNDEBUG");
 		apply("/Zc:inline");
 	}
-	// wasm: force the legacy EH encoding, matching the legacy eh sysroot the cross image
-	// self-builds (exnref needs a runtime opt-in; #233). No-op without -fwasm-exceptions.
+	// wasm: force the legacy EH encoding to match the cross image's legacy eh sysroot (#233); a no-op without -fwasm-exceptions.
 	if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
 		apply("-mllvm");
 		apply("-wasm-use-legacy-eh=true");
@@ -176,10 +151,7 @@ fn link_occt_libraries(occt_include: &Path, occt_lib_dir: &Path) {
 		println!("cargo:rustc-link-lib=static={}", lib);
 	}
 
-	// Tarball 側が "cadrum" を含む名前の static library を同梱していれば拾う。
-	// 典型: mingw 向けに libcadrum_stdc++.a / libcadrum_gcc.a 等を同梱して、
-	// ホスト側 GCC のバージョン差による libstdc++ ABI ミスマッチを回避する (#89)。
-	// OCC_LIBS ループの後に置くので OCCT libs の未解決 symbol を後段で満たす順序になる。
+	// Tarball が同梱する "cadrum" を含む名前の static library (mingw の libcadrum_stdc++.a 等, #89) を、OCCT libs の未解決 symbol を満たせるよう OCC_LIBS の後でリンクする。
 	for entry in walkdir::WalkDir::new(occt_lib_dir).min_depth(1).max_depth(1).into_iter().flatten() {
 		let Some(name) = entry.file_name().to_str() else { continue };
 		if name.contains("cadrum") {
@@ -211,8 +183,7 @@ fn link_occt_libraries(occt_include: &Path, occt_lib_dir: &Path) {
 	println!("cargo:rerun-if-changed=src/ffi.cpp");
 }
 
-/// Provide OCCT into `effective_root` by downloading the prebuilt tarball for `TARGET`.
-/// Paired with `occt_from_source` (selected by the `source` feature) in `resolve_occt`.
+// Provide OCCT into `effective_root` by downloading the prebuilt tarball for `TARGET`; paired with `occt_from_source` in `resolve_occt`.
 #[cfg(not(feature = "source"))]
 fn occt_from_prebuilt(effective_root: &Path) -> Option<[PathBuf; 6]> {
 	// release tag = release_name() before its second `-` (target has no `-`)
@@ -245,7 +216,7 @@ fn occt_from_prebuilt(effective_root: &Path) -> Option<[PathBuf; 6]> {
 	find_occt_whitelist(effective_root)
 }
 
-/// Extract a `.tar.xz` (prebuilt) or `.tar.gz` (upstream OCCT source, `source` feature only) chosen by the URL suffix.
+// Extract a `.tar.xz` (prebuilt) or `.tar.gz` (upstream OCCT source, `source` feature only) chosen by the URL suffix.
 fn download_and_extract_tar_gz(url: &str, dest: &Path) -> Result<(), String> {
 	let fetched = fetch(url)?;
 	let decoded: Box<dyn std::io::Read> = match url.rsplit('.').next() {
@@ -267,33 +238,16 @@ fn fetch(url: &str) -> Result<Box<dyn std::io::Read>, String> {
 	}
 }
 
-/// Bundle host toolchain runtime archives (`libs`) into the OCCT lib dir.
-/// Triggered by `CADRUM_BUNDLE_RUNTIME` only — used by the prebuilt-tarball makefile
-/// recipe so end users running source don't get their host runtime silently bundled.
-/// See the call sites in `main`.
-///
-/// `prefix` controls the destination name:
-/// - `true`  → copy as `libcadrum_*.a` so `link_occt_libraries`'s walkdir links it
-///   explicitly (`-l cadrum_*`). This both avoids the linker auto-grabbing the host
-///   runtime (#89) and is the *only* thing that links the archive in a clean
-///   prebuilt-consumer build. Required for anything no external `-l` already requests
-///   (GCC runtime, wasm libc++abi/unwind/c).
-/// - `false` → copy under the real name so an externally-emitted `-l <name>` resolves it
-///   via the occt lib-dir search path. Used for wasm `libc++.a`: cxx's link-cplusplus
-///   unconditionally emits `-l c++`, which needs the real file name (renaming breaks it).
+// Bundle host toolchain runtime archives into the OCCT lib dir, only under `CADRUM_BUNDLE_RUNTIME`. `prefix` copies as `libcadrum_*.a` for `link_occt_libraries` to link explicitly (#89); otherwise the real name is kept so an external `-l <name>` (wasm `-l c++`) resolves it.
 #[cfg(feature = "source")]
 fn bundle_runtime_libs(occt_lib_dir: &Path, libs: &[&str], prefix: bool) {
 	let compiler = cc::Build::new().get_compiler();
-	// `to_command()` で target/sysroot 等のフラグごと probe する。wasm は --target/--sysroot 無しだと
-	// -print-file-name が wasi-sysroot を解決できない（GNU は素の probe でも絶対パスが返る）。
+	// `to_command()` で target/sysroot フラグごと probe する: wasm はそれが無いと -print-file-name が wasi-sysroot を解決できない。
 	let probe = |lib: &str| -> PathBuf {
 		let out = compiler.to_command().arg(format!("-print-file-name={}", lib)).output().expect("compiler probe failed");
 		PathBuf::from(std::str::from_utf8(&out.stdout).unwrap().trim())
 	};
-	// wasm の wasi-sysroot は C++ ランタイムを lib/<triple>/{noeh,eh}/ に分け、-print-file-name は
-	// noeh を返す（libunwind は解決すらできない）。OCCT は -fwasm-exceptions ビルドなので eh 版が要る。
-	// triple 直下にあり確実に引ける libc.a から eh ディレクトリを導出し、各 lib は eh を優先する。
-	// GNU 系は eh サブディレクトリが無いので probe 結果（従来通り）にフォールバックする。
+	// wasm の -print-file-name は noeh 版を返すので、確実に引ける libc.a から eh ディレクトリを導出して優先する。GNU 系は eh が無く probe 結果にフォールバックする。
 	let libc = probe("libc.a");
 	let eh_dir = libc.parent().map(|d| d.join("eh")).filter(|d| d.is_dir());
 	for &lib in libs {
@@ -308,10 +262,7 @@ fn bundle_runtime_libs(occt_lib_dir: &Path, libs: &[&str], prefix: bool) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// source: build OCCT from upstream sources.
-// Dependencies on cmake and walkdir live here only.
-// ---------------------------------------------------------------------------
+// source: build OCCT from upstream sources; cmake and walkdir are used here only.
 #[cfg(feature = "source")]
 mod source {
 	use super::{download_and_extract_tar_gz, find_occt_whitelist, release_name, OCCT_VERSION, OCC_LIBS};
@@ -380,13 +331,7 @@ mod source {
 			.define("BUILD_ENABLE_FPE_SIGNAL_HANDLER", "OFF")
 			.define("CMAKE_RC_FLAGS_INIT", "-C 1252");
 
-		// cmake クレートは cc-rs の CC_<target>/CXX_<target> を CMAKE_C/CXX_COMPILER へ転送しない。
-		// クロスツールチェインを env で差せるよう、ここで橋渡しする（target 非依存）。汎用(CC/CXX)
-		// → target 固有(CC_<target>) の順で後勝ち。env が無い target(native 等)は何もせず cmake の
-		// 既定探索に任せる。generator は CMAKE_GENERATOR env、target/sysroot 等は CFLAGS_/CXXFLAGS_<target>。
-		// AR は転送しない: cmake は CMAKE_AR を PATH 解決せず bare 名だとリンクが壊れる。
-		// CMAKE_C_COMPILER を指定すれば cmake が compiler prefix から正しい ar を自動導出する
-		// （AR_<target> は cc-rs が src/ffi.cpp の archive に使うので無駄にはならない）。
+		// cmake クレートは cc-rs の CC/CXX(_<target>) を転送しないのでここで橋渡しする (target 固有が後勝ち)。AR は転送しない: bare 名の CMAKE_AR はリンクを壊し、cmake が compiler prefix から自動導出する。
 		let tgt = env::var("TARGET").unwrap_or_default().replace('-', "_");
 		for (cmake_key, base) in [("CMAKE_C_COMPILER", "CC"), ("CMAKE_CXX_COMPILER", "CXX")] {
 			for name in [base.to_string(), format!("{base}_{tgt}")] {
@@ -396,8 +341,7 @@ mod source {
 			}
 		}
 
-		// Same target-conditional flags as the wrapper (MSVC `/utf-8`, wasm exnref EH) so
-		// OCCT's EH encoding matches the wrapper and the exnref eh sysroot (#199).
+		// Same target-conditional flags as the wrapper, so OCCT's EH encoding matches it and the eh sysroot (#199).
 		super::apply_compiler_flags(|s| {
 			cfg.cxxflag(s);
 		});
@@ -435,10 +379,7 @@ mod source {
 		Some(occt_whitelist)
 	}
 
-	/// unified diff 群を `source_dir` 下のソースに順に当て、(source_dir 相対パス, 適用後の内容)
-	/// を返す。同じファイルを触る diff が続けば前の適用結果に重ねるので、上流でスタックした
-	/// PR をそのまま並べられる。当たらなければ panic する: 黙って未適用の prebuilt を配ると
-	/// 原因の切り分けができない。上流に取り込まれたら該当の一行を消すだけで撤退できる。
+	// unified diff 群を `source_dir` 下のソースに順に重ねて当て、(相対パス, 適用後の内容) を返す。当たらなければ panic する: 未適用の prebuilt を黙って配ると原因を切り分けられない。
 	fn patch_from_files(source_dir: &Path, diffs: &[&str]) -> std::collections::HashMap<PathBuf, String> {
 		let mut patches = std::collections::HashMap::new();
 		for chunk in diffs.iter().flat_map(|diff| diff.split("\ndiff --git ")) {
@@ -455,8 +396,7 @@ mod source {
 		patches
 	}
 
-	/// unified diff を `content` に適用する。どれか一つでもハンクが当たらなければ `None`。
-	/// ハンクの行番号は目安として扱い、位置がずれていれば近傍を探し直す(GNU patch 相当)。
+	// unified diff を `content` に適用する。ハンクの行番号は目安で、ずれていれば近傍を探し直す (GNU patch 相当)。一つでも当たらなければ `None`。
 	fn diff_apply(content: &str, diff: &str) -> Option<String> {
 		let lines: Vec<&str> = content.lines().collect();
 		let mut out: Vec<&str> = Vec::new();
@@ -509,10 +449,7 @@ mod source {
 		Some(patched)
 	}
 
-	/// Walk the OCCT source tree.
-	/// - `src/` and `adm/`: recurse and yield every **file**
-	/// - other top-level directories: yield the **directory** itself
-	/// - top-level files: skipped
+	// Walk the OCCT source tree: every file under `src/` and `adm/`, the other top-level directories themselves, and no top-level files.
 	fn walk_occt_sources(source_dir: &Path, mut f: impl FnMut(&Path)) {
 		for entry in walkdir::WalkDir::new(source_dir).min_depth(1).max_depth(1).into_iter().flatten() {
 			match entry {
@@ -529,19 +466,13 @@ mod source {
 		}
 	}
 
-	/// OS 依存(OSD)層など OS API を直接使う OCCT 実装ファイル。全 target で body-stub 化し
-	/// （シグネチャは残しリンク用シンボルを維持）、STUB_DROP_HEADERS の #include を外す。
-	/// cadrum の公開 I/O はストリームベースで OSD ファイル層を通らず、テストも std::fs で
-	/// バイト列を読み書きするので、source にこのスタブを当てても cargo test で検証できる。
-	/// 性能の要 OSD_ThreadPool / OSD_Parallel(_Threads/_TBB) / OSD_Thread は意図的に非対象。
+	// OS API を直接使う OCCT 実装ファイル (OSD 層など)。全 target で body-stub 化してシンボルだけ残す: cadrum の I/O はストリームベースで OSD ファイル層を通らない。性能の要 OSD_ThreadPool / OSD_Parallel / OSD_Thread は対象外。
 	const OSD_POSIX_STUBS: &[&str] = &["OSD_File.cxx", "OSD_Directory.cxx", "OSD_DirectoryIterator.cxx", "OSD_FileIterator.cxx", "OSD_FileNode.cxx", "OSD_Path.cxx", "OSD_Protection.cxx", "OSD_Process.cxx", "OSD_Host.cxx", "OSD_Disk.cxx", "OSD_Environment.cxx", "OSD_signal.cxx", "OSD_Chronometer.cxx", "OSD_MemInfo.cxx", "OSD_SharedLibrary.cxx", "Message_PrinterSystemLog.cxx", "STEPConstruct_AP203Context.cxx"];
 
-	/// 上記スタブから外す、環境により不在のヘッダ（wasm に無い等）。
-	/// native では既存ヘッダを消すだけで無害（body-stub 済みなので参照されない）。
+	// 上記スタブから外す、環境により不在のヘッダ (wasm に無い等)。body-stub 済みなので native でも無害。
 	const STUB_DROP_HEADERS: &[&str] = &["netdb.h", "sys/socket.h", "arpa/inet.h", "net/if.h", "ifaddrs.h", "pwd.h", "grp.h", "dlfcn.h", "sys/statvfs.h", "sys/mount.h", "syslog.h"];
 
-	/// Return the patched content for a file if it needs patching, `None` otherwise.
-	/// Pure function — does not write to disk. 全 target 共通（target 分岐なし）。
+	// Return the patched content for a file that needs patching, without writing to disk; 全 target 共通。
 	fn patch_or_none(path: &Path) -> Option<String> {
 		let name = path.file_name()?.to_str()?;
 
@@ -563,17 +494,10 @@ mod source {
 				Some(s)
 			}
 
-			// Windows 専用 OSD 実装。windows.h + SEH(__try/__except) を含み body-stub できない
-			// ため空ファイル化（Windows 以外ではコンパイルされず無害）。
+			// Windows 専用 OSD 実装: windows.h + SEH を含み body-stub できないため空ファイル化する。
 			"OSD_WNT.cxx" => Some(stub_content(path, false)),
 
-			// OCC_CONVERT_SIGNALS(signal→例外変換) を全 target で無効化。OSD_signal スタブ化と整合。
-			//
-			// このアームは「dead」ではなく実際に生きている: occt_defs_flags.cmake は OCCT 8.0.2 に
-			// 存在し `add_definitions(-DOCC_CONVERT_SIGNALS)` を含むため、ここで実際にコメントアウトされる。
-			// #209 はこれを dead と判断して削除したが、検証が wasm のみで、windows-gnu (mingw) ビルドでは
-			// 経路が生きていた。外すと OCCT が setjmp/longjmp ベースの Standard_ErrorHandler を使い、
-			// mingw 新版が廃止した `_setjmp` への未定義参照が出てリンク不能になる (rev3 の windows-gnu 回帰)。
+			// OCC_CONVERT_SIGNALS を全 target で無効化する (OSD_signal スタブ化と整合)。外すと windows-gnu で `_setjmp` が未定義参照になりリンクできない (#209 の回帰)。
 			"occt_defs_flags.cmake" => {
 				let content = std::fs::read_to_string(path).ok()?;
 				let needle = "add_definitions(-DOCC_CONVERT_SIGNALS)";
@@ -587,8 +511,7 @@ mod source {
 				}
 			}
 
-			// Drop the only TKXCAF symbol TKDESTEP's STEP path pulls in, so TKXCAF and its OCAF
-			// chain stay out of the link; cadrum never passes an XCAFDoc_VisMaterial.
+			// Drop the only TKXCAF symbol the STEP path pulls in, so TKXCAF and its OCAF chain stay out of the link.
 			"STEPConstruct_RenderingProperties.cxx" => {
 				let content = std::fs::read_to_string(path).ok()?;
 				Some(content.replace("Init(theMaterial->ConvertToCommonMaterial());", "// Init(theMaterial->ConvertToCommonMaterial());  // patched out by cadrum build.rs"))
@@ -598,7 +521,7 @@ mod source {
 		}
 	}
 
-	/// Generate stubbed content for a C++ source file without writing to disk.
+	// Generate stubbed content for a C++ source file without writing to disk.
 	fn stub_content(path: &Path, keep_signatures: bool) -> String {
 		let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs().to_string()).unwrap_or_else(|_| "unknown".to_string());
 		let description = if keep_signatures { "method bodies stubbed" } else { "file emptied" };
@@ -612,7 +535,7 @@ mod source {
 		}
 	}
 
-	/// Comment out `#include <header>` in a string and return the result.
+	// Comment out `#include <header>` in a string and return the result.
 	fn comment_out_include_in(content: &str, header: &str) -> String {
 		let needle = format!("#include <{}>", header);
 		let replacement = format!("// {} (patched out by cadrum build.rs)", needle);
@@ -732,21 +655,14 @@ mod source {
 		String::from_utf8(out).expect("lex_normalize produced invalid utf-8")
 	}
 
-	/// `)` の直後（`rest`）が「引数リストを閉じた後の末尾」かどうかを判定する。
-	/// 末尾修飾子（`const`/`volatile`/`noexcept`/`override`/`final`/`mutable`/`&`/`&&`、
-	/// および `noexcept(...)`/`throw(...)` の例外指定）だけを読み飛ばしてシグネチャ終端に
-	/// 達するか、`->`（末尾戻り値型）で始まれば true。返り値型中の `(`（`Handle(X)` 等）は
-	/// `)` の後ろに関数名が続くので false になる。
+	// `)` の直後 (`rest`) が引数リストを閉じた後の末尾かを判定する: 末尾修飾子と例外指定だけでシグネチャ終端に達するか、`->` で始まれば true。
 	fn is_parameter_list_tail(rest: &str) -> bool {
 		let mut s = rest.trim_start();
 		loop {
 			if s.is_empty() || s.starts_with("->") {
 				return true;
 			}
-			// コンストラクタ初期化リスト（`) : Base(x), member(y)`）が続く `)` も引数リスト。
-			// `::`（名前修飾）と区別するため単独 `:` のみを見る。これを引数リストと認めないと
-			// 初期化リスト内の `(...)` を引数リストと誤認し、コンストラクタに `{ return {}; }` を
-			// 付けて MSVC C2534/C2562 になる。
+			// コンストラクタ初期化リストが続く `)` も引数リスト。`::` と区別して単独 `:` のみを見る (誤認すると MSVC C2534/C2562)。
 			if s.starts_with(':') && !s.starts_with("::") {
 				return true;
 			}
@@ -806,11 +722,7 @@ mod source {
 			}
 		};
 
-		// 引数リストの `(` を構造的に探す。返り値型に現れる `(`（`Handle(X)`・`decltype(...)`・
-		// ALL_CAPS マクロ・`operator()` 等）を関数引数の `(` と誤認しないよう、対応する `)` の
-		// 後続が「末尾修飾子だけ→終端／`->`」になっているものを引数リストと判定する。返り値型側の
-		// `(` はその `)` の後ろに必ず関数名（修飾子でない識別子）が続くので除外される。マクロ名の
-		// 列挙に依存しないためコンパイラ非依存。
+		// 引数リストの `(` は、対応する `)` の後続が「末尾修飾子だけ→終端／`->`」であることで構造的に判定する。返り値型側の `(` は後ろに関数名が続くので除外される。
 		let paren_pos = {
 			let bytes = sig_norm.as_bytes();
 			let mut cursor = 0;
@@ -836,11 +748,7 @@ mod source {
 			}
 		};
 		let head_full = sig_norm[..paren_pos].trim();
-		// シグネチャは物理行をまたいで折り返されることがある（clang-format は長い
-		// `ReturnType Class::Method` を `::` 直後や返り値型の後で改行する）。最終行だけを
-		// 採ると返り値型が失われ、値を返す関数を void と誤判定して `{}` を出力し
-		// MSVC C4716「must return a value」になる。全空白を 1 スペースに畳み、`::` 周りを
-		// 詰めて 1 論理行にしてから処理する。
+		// 折り返されたシグネチャを 1 論理行に畳む: 最終行だけだと返り値型を失い、void と誤判定して MSVC C4716 になる。
 		let head_joined = head_full.split_whitespace().collect::<Vec<_>>().join(" ");
 		let head_tight = {
 			let mut s = head_joined;

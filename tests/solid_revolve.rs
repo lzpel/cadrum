@@ -11,12 +11,12 @@ fn close(got: f64, want: f64) -> bool {
 	(got - want).abs() < 1e-6 * want.abs().max(1.0)
 }
 
-/// Rectangle `x ∈ [x0, x1]`, `z ∈ [z0, z1]` in the XZ plane.
+// Rectangle `x ∈ [x0, x1]`, `z ∈ [z0, z1]` in the XZ plane.
 fn rect(x0: f64, x1: f64, z0: f64, z1: f64) -> Vec<Edge> {
 	Edge::polygon(&[DVec3::new(x0, 0.0, z0), DVec3::new(x1, 0.0, z0), DVec3::new(x1, 0.0, z1), DVec3::new(x0, 0.0, z1)]).unwrap()
 }
 
-/// The same rectangle traced the other way round.
+// The same rectangle traced the other way round.
 fn rect_reversed(x0: f64, x1: f64, z0: f64, z1: f64) -> Vec<Edge> {
 	Edge::polygon(&[DVec3::new(x0, 0.0, z1), DVec3::new(x1, 0.0, z1), DVec3::new(x1, 0.0, z0), DVec3::new(x0, 0.0, z0)]).unwrap()
 }

@@ -12,8 +12,7 @@ fn main() -> Result<(), cadrum::Error> {
 
 	let block = Solid::cube(DVec3::ZERO, DVec3::new(40.0, 30.0, 20.0)).translate(-DVec3::new(20.0, 15.0, 10.0));
 	let hole = Solid::cylinder(5.0, DVec3::Z * 30.0).translate(-DVec3::Z * 15.0);
-	// Axis-orientation check: carve only the +X+Y+Z corner with a sphere.
-	// Which corner the notch appears in on each panel uniquely confirms the gnomon's direction.
+	// Carve only the +X+Y+Z corner: the notch's corner in each panel confirms the gnomon's direction.
 	let corner_cut = Solid::sphere(10.0).translate(DVec3::new(20.0, 15.0, 10.0));
 	let part: Solid = (&block - &hole - &corner_cut).build()?;
 

@@ -112,8 +112,6 @@ use crate::common::surface::Surface;
 use glam::{DMat3, DQuat, DVec3};
 use std::fmt::Debug;
 
-// ==================== Transform ====================
-
 /// Rigid spatial-transform operations: translate / rotate.
 ///
 /// Orthogonal to any specific geometry kind. Implemented for the individual
@@ -168,8 +166,6 @@ pub trait Transform: Sized {
 	}
 }
 
-// ==================== Scale ====================
-
 /// Non-rigid transforms: scale / mirror.
 ///
 /// Kept apart from [`Transform`], whose operations preserve ids. These rebuild
@@ -182,8 +178,6 @@ pub trait Scale: Sized {
 	/// Colours are carried over.
 	fn mirror(&self, plane_origin: DVec3, plane_normal: DVec3) -> Self;
 }
-
-// ==================== EdgeStruct ====================
 
 /// Backend-independent edge trait (pub(crate) — not exposed to users).
 ///
@@ -272,8 +266,7 @@ pub trait EdgeStruct: Sized + Clone + Debug + Transform + Scale {
 	/// Build a closed polygon from a sequence of points and return its
 	/// constituent edges in order. The polygon is **always closed**: the
 	/// last point is automatically connected back to the first.
-	// 非平面の点列も受理する (検証しない) — `Solid::sweep` で face 化に失敗
-	// したとき `Error::Sweep` で気付ける想定なので、入力側での事前検査は省略。
+	// 非平面の点列も検証せず受理する: `Solid::sweep` が `Error::Sweep` で気付かせる。
 	fn polygon<'a>(points: impl IntoIterator<Item = &'a DVec3>) -> Result<Vec<Self>, Error>;
 
 	/// Closed circle of radius `r` centered at the world origin, lying in
@@ -460,7 +453,6 @@ pub trait SolidStruct: Sized + Clone + Debug + Transform + Scale {
 	/// Axis-aligned bounding box as `[min, max]`.
 	fn bounding_box(&self) -> [DVec3; 2];
 
-	// --- Color ---
 	/// Colour the solid as a whole, dropping any per-face colours it carried: one entry
 	/// keyed by `self.id()`, which STEP and BRep keep and `Mesh` expands onto the faces.
 	/// A boolean result inherits it from the left operand alone.
@@ -551,7 +543,6 @@ pub trait SolidStruct: Sized + Clone + Debug + Transform + Scale {
 	where
 		Self::Edge: 'a;
 
-	// --- Sweep ---
 	/// Sweep a closed profile wire (= ordered edge list) along a spine wire
 	/// to create a solid. Both inputs are accepted as `IntoIterator` of edge
 	/// references so a single `&Edge` (via `std::slice::from_ref`) and a
@@ -563,9 +554,7 @@ pub trait SolidStruct: Sized + Clone + Debug + Transform + Scale {
 	/// `orient` selects how the profile is oriented along the spine. See
 	/// [`Frame`] for the trade-offs between [`Fixed`](Frame::Fixed),
 	/// [`Torsion`](Frame::Torsion), and [`Up`](Frame::Up).
-	// 戻り型は単一 `Self` 固定。MakePipeShell が compound を返すことは closed
-	// face 入力に対しては実質起きないため、`Vec<Self>` に拡張する手間を省いた。
-	// 想定外ケースに当たったら `Solid::new` の debug_assert で気付ける。
+	// 戻り型は単一 `Self`: closed face 入力で MakePipeShell が compound を返すことは実質なく、起きれば `Solid::new` の debug_assert で気付ける。
 	fn sweep<'a, 'b, 'c>(profile: impl IntoIterator<Item = &'a Self::Edge>, spine: impl IntoIterator<Item = &'b Self::Edge>, orient: Frame<'c>) -> Result<Self, Error>
 	where
 		Self::Edge: 'a + 'b;
@@ -642,22 +631,12 @@ pub trait SolidStruct: Sized + Clone + Debug + Transform + Scale {
 	/// points or OCCT cannot build the surface.
 	fn bspline(u: usize, v: usize, u_periodic: bool, v_periodic: bool, point: impl Fn(usize, usize) -> DVec3) -> Result<Self, Error>;
 
-	// --- Boolean primitive (FFI への唯一の通路) ---
-	// Per-result-Solid face derivation history is attached to each Solid via
-	// `Solid::iter_history()`; no separate metadata channel.
-	//
-	// ユーザーは `Boolean` (= `&Solid` に対する `+`/`-`/`*` 演算子で構築) の
-	// `.build()` / `.build_vec()` を使う。`boolean_build` は DIMACS-flat DNF の
-	// `clauses` (リテラル i は `solids` の i 番目、1 始まり) を FFI に渡して評価する。
+	// Boolean primitive (FFI への唯一の通路): `clauses` は DIMACS-flat DNF (リテラル i は `solids` の i 番目、1 始まり)。ユーザーは `Boolean` の `.build()` / `.build_vec()` を使う。
 	fn boolean_build<'a>(solids: impl IntoIterator<Item = &'a Self>, clauses: &[i64]) -> Result<Vec<Self>, Error>
 	where
 		Self: 'a;
 
-	// --- I/O ---
-	// Co-located with constructors: STEP / BRep readers return `Vec<Self>` (a
-	// build path symmetrical with `Solid::cube` etc.), writers/`mesh` consume
-	// solids. Putting them on Solid concentrates the type's surface and keeps
-	// the crate root free of generic names like `mesh` / `write_step`.
+	// I/O lives on Solid, beside the constructors, so the crate root stays free of generic names like `mesh` / `write_step`.
 	fn read_step<R: std::io::Read>(reader: &mut R, step: Step) -> Result<Vec<Self>, Error>;
 	/// BRep is OCCT's `BinTools` binary format. The ASCII `BRepTools` flavour is not
 	/// supported — see `notes/20260714-BRep_textを捨てて前置マジックに移行.md`.
@@ -691,9 +670,4 @@ pub trait SolidStruct: Sized + Clone + Debug + Transform + Scale {
 	}
 }
 
-// Collections of solids/edges (`Vec<T>`, `[T; N]`, slices, iterators) are NOT
-// special-cased with a dedicated trait. Transform them with iterator idioms
-// (`vec.into_iter().map(|s| s.translate(v)).collect::<Vec<_>>()`), and aggregate
-// queries the same way (`solids.iter().map(|s| s.volume()).sum::<f64>()`,
-// `a.inertia() + b.inertia()`). sweep / loft / extrude / boolean / I/O accept
-// any `impl IntoIterator<Item = &Edge>` / `&Solid` directly.
+// Collections of solids/edges have no dedicated trait: transform and aggregate them with iterator idioms (`solids.iter().map(|s| s.volume()).sum::<f64>()`).

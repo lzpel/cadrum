@@ -33,11 +33,7 @@ fn test_chamfer_cube_matches_analytical_volume() {
 	let edges: Vec<_> = cube.iter_edge().collect();
 	let beveled = cube.chamfer_edges(d, edges).expect("chamfer cube");
 
-	// Inclusion-exclusion:
-	//   12 edge-wedges (d²/2 × a)       = 6 a d²
-	//   − 24 corner pair-intersections  = 8 d³
-	//   + 8 corner triple-intersections = 2 d³
-	//   = 6 d² (a − d)
+	// Inclusion-exclusion: 12 edge-wedges (6 a d²) − 24 corner pair-intersections (8 d³) + 8 corner triple-intersections (2 d³) = 6 d² (a − d).
 	let expected = a.powi(3) - 6.0 * d * d * (a - d);
 	let rel_err = (beveled.volume() - expected).abs() / expected;
 	assert!(rel_err < 1e-3, "chamfered cube volume {} vs analytical {} (rel err {})", beveled.volume(), expected, rel_err);

@@ -102,11 +102,7 @@ impl<'a, S: SolidStruct> TryFrom<Boolean<'a, S>> for Vec<S> {
 	}
 }
 
-// ==================== From / 演算子 ====================
-//
-// `From<&S>` が `Boolean` の入口。演算子は `Boolean` 左辺に集約 (dnf 呼び出しはこのファイルのみ)。
-// 裸の `&Solid` 左辺の糖衣は orphan rule で generic 化できず、src/lib.rs の
-// impl_solid_boolean_ops! が生成する。
+// `From<&S>` が `Boolean` の入口で、演算子は `Boolean` 左辺に集約する。裸の `&Solid` 左辺は orphan rule のため src/lib.rs の impl_solid_boolean_ops! が生成する。
 
 impl<'a, S: SolidStruct> From<&'a S> for Boolean<'a, S> {
 	fn from(s: &'a S) -> Self {
@@ -139,13 +135,7 @@ macro_rules! boolean_lhs_ops {
 boolean_lhs_ops!(Boolean<'a, S>);
 boolean_lhs_ops!(&'a S);
 
-// ==================== Default (= ⊥ / union の単位元) ====================
-//
-// 空式 = ⊥ (空集合 / 何も選択していない)。`build()` は `NotOne(0)`。
-// union を fold で畳むときの init に使う: `iter.fold(Boolean::default(), |a, s| a + s)`。
-// `dnf_union(default(), b) == b` なので union の単位元として正しい。
-// intersect では零元 (annihilator) になるため init に使ってはいけない — intersect の集約は
-// init を持たない `reduce(|a, b| a * b)` を使う (単位元 ⊤ は buildable な solid に表現不可)。
+// 空式 = ⊥ は union の単位元で fold の init に使える。intersect では零元になるので `reduce(|a, b| a * b)` を使う。
 impl<'a, S: SolidStruct> Default for Boolean<'a, S> {
 	fn default() -> Self {
 		Boolean { solids: Vec::new(), clauses: Vec::new() }

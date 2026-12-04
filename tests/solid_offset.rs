@@ -61,8 +61,7 @@ fn test_offset_03_cube_outward_volume_matches_analytical() {
 
 #[test]
 fn test_offset_04_thin_plate_inward_returns_offset_failed() {
-	// 厚さ 0.4 の板に -0.5 の offset: 対向 face の offset 面が交差する
-	// (doc コメントに記載の thin-feature 失敗モード)
+	// 厚さ 0.4 の板に -0.5 の offset: 対向 face の offset 面が交差する thin-feature 失敗モード。
 	let plate = Solid::cube(DVec3::ZERO, DVec3::new(10.0, 10.0, 0.4));
 
 	let result = plate.offset(-0.5, plate.iter_face());
