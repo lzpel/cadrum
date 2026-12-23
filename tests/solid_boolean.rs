@@ -144,6 +144,24 @@ fn test_singleton_build() {
 }
 
 #[test]
+fn test_same_operand_reduces() {
+	// #362: 同じ `&Solid` だけの式は OCCT が引数 1 個に潰して失敗するので、Rust 側で縮約する。
+	let a = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
+	let b = Solid::cube(DVec3::ZERO, DVec3::splat(10.0)).translate(DVec3::splat(5.0));
+	for (name, expr) in [("a * a", &a * &a), ("a + a", &a + &a), ("a * a + a", &a * &a + &a)] {
+		let s: Solid = expr.build().unwrap_or_else(|e| panic!("{name}: {e:?}"));
+		assert!((s.volume() - 1000.0).abs() < 1e-6, "{name}: {}", s.volume());
+	}
+	assert!((&a - &a).build_vec().unwrap().is_empty());
+	assert!((&a * &a - &a).build_vec().unwrap().is_empty());
+
+	let cut: Solid = (&a + &b - &a).build().unwrap();
+	assert!((cut.volume() - 875.0).abs() < 1e-6, "(a + b) - a: {}", cut.volume());
+	let both: Solid = (&a * &a * &b).build().unwrap();
+	assert!((both.volume() - 125.0).abs() < 1e-6, "a * a * b: {}", both.volume());
+}
+
+#[test]
 fn test_empty_returns_error() {
 	let solids: Vec<Solid> = Vec::new();
 	match solids.iter().map(Boolean::from).reduce(|x, y| x + y).unwrap_or_else(Boolean::default).build() {
