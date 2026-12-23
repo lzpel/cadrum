@@ -36,8 +36,8 @@ impl<'a, S: SolidStruct> Boolean<'a, S> {
 		S::boolean_build(r.solids, &r.clauses)
 	}
 
-	/// 同じ参照のオペランドを 1 つにまとめ `a*a → a`、`a+a → a`、`a-a → ⊥` と縮約した式を返す。`a.shallow()` は別参照なのでまとめない。
-	pub fn reduced(&self) -> Self {
+	// 同じ参照のオペランドを 1 つにまとめ `a*a → a`、`a+a → a`、`a-a → ⊥` と縮約した式を返す。`a.shallow()` は別参照なのでまとめない。
+	fn reduced(&self) -> Self {
 		let mut solids: Vec<&'a S> = Vec::new();
 		let mut index = Vec::with_capacity(self.solids.len());
 		for &s in &self.solids {
