@@ -29,7 +29,40 @@ impl<'a, S: SolidStruct> Boolean<'a, S> {
 
 	/// FFI を呼んで全ピースを返す。空式は `NotOne(0)`。
 	pub fn build_vec(self) -> Result<Vec<S>, Error> {
-		S::boolean_build(self.solids, &self.clauses)
+		let r = self.reduced();
+		if r.clauses.is_empty() && !r.solids.is_empty() {
+			return Ok(Vec::new()); // 縮約で ⊥ になった式 (`&a - &a`) は別構築の `&a - &a2` と同じ 0 ピース
+		}
+		S::boolean_build(r.solids, &r.clauses)
+	}
+
+	// 同じ参照のオペランドを 1 つにまとめ `a*a → a`、`a+a → a`、`a-a → ⊥` と縮約した式を返す。`a.shallow()` は別参照なのでまとめない。
+	fn reduced(&self) -> Self {
+		let mut solids: Vec<&'a S> = Vec::new();
+		let mut index = Vec::with_capacity(self.solids.len());
+		for &s in &self.solids {
+			let p = solids.iter().position(|&u| std::ptr::eq(u, s)).unwrap_or_else(|| {
+				solids.push(s);
+				solids.len() - 1
+			});
+			index.push(p as i64 + 1);
+		}
+		let mut reduced: Vec<Vec<i64>> = Vec::new();
+		for clause in self.clauses.split(|&l| l == 0).filter(|c| !c.is_empty()) {
+			let mut c: Vec<i64> = Vec::with_capacity(clause.len());
+			for &l in clause {
+				let l = l.signum() * index[l.unsigned_abs() as usize - 1];
+				if !c.contains(&l) {
+					c.push(l); // 初出順を保つ: take の先頭が OCCT の探索起点になる
+				}
+			}
+			let contradiction = c.iter().any(|&l| c.contains(&-l));
+			if !contradiction && !reduced.contains(&c) {
+				reduced.push(c);
+			}
+		}
+		let clauses = reduced.into_iter().flat_map(|c| c.into_iter().chain([0])).collect();
+		Boolean { solids, clauses }
 	}
 
 	// DNF 上で閉じる合成 (規則は notes/20260527 参照)。
